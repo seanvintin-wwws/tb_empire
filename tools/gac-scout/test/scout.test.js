@@ -6,10 +6,10 @@ const assert = require('node:assert');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const SRC = fs.readFileSync(process.env.GAC_SRC || path.join(__dirname, '..', 'scout_plus.js'), 'utf8');
 
-function load() {
-  const T = {}, ls = new Map();
+function load({ storage = {}, fetch } = {}) {
+  const T = {}, ls = new Map(Object.entries(storage));
   const ctx = {
-    __gacScoutTest: T, console,
+    __gacScoutTest: T, console, fetch,
     location: { hostname: 'swgoh.gg', pathname: '/' },
     localStorage: { getItem: k => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: k => ls.delete(k) },
     setTimeout, clearTimeout,
@@ -184,10 +184,10 @@ test('stale defence: flagged when saved before this event started', () => {
   const T = load();
   const S = mkS(T, { mine: [unit('REY'), unit('BEN'), unit('CAL')] });
   setDefence(S, [['REY', 'BEN', 'CAL']]);
-  T.store.myDefence = { saved: '2026-11-10T00:00:00Z' };
+  T.store.myDefenceByFmt = { '3v3': { saved: '2026-11-10T00:00:00Z' } };
   T.setEvStart(Date.parse('2026-11-18T00:00:00Z'));
   assert.strictEqual(T.staleDefence().length, 1);
-  T.store.myDefence = { saved: '2026-11-19T00:00:00Z' };
+  T.store.myDefenceByFmt['3v3'] = { saved: '2026-11-19T00:00:00Z' };
   assert.strictEqual(T.staleDefence().length, 0);
   void S;
 });
@@ -381,4 +381,79 @@ test('the attack plan weighs all their defences together: a 94% team does not ta
   assert.strictEqual(pick('B1'), 'X1', 'Baylan gets the 99% counter');
   assert.strictEqual(pick('A1'), 'Y1', 'Ahsoka takes the next best');
   assert.ok(S.planSearch.complete, 'search finished');
+});
+
+test('format: the GAC event running now decides, not the last finished one (season 86 5v5 scouted as 3v3, 3 Dec 2026)', () => {
+  const T = load();
+  const now = Date.parse('2026-12-03T06:00:00Z');
+  const c = { activeEventId: 'E86', activeSeason: { id: 'S86', events: [{ id: 'E86', startTime: '2026-12-01 18:00:00', endTime: '2026-12-08 18:00:00' }] }, seasons: [{ id: 'S86', squadSize: 5 }, { id: 'S85', squadSize: 3 }] };
+  assert.strictEqual(T.liveFormat(c, now), '5v5');
+  assert.strictEqual(T.liveFormat({ ...c, activeSeason: { ...c.activeSeason, squadSize: 3 } }, now), '3v3');
+  assert.strictEqual(T.liveFormat(c, Date.parse('2026-12-10T00:00:00Z')), null, 'event over: fall back to Auto');
+  assert.strictEqual(T.liveFormat({ ...c, activeEventId: null }, now), null, 'no event running');
+  assert.strictEqual(T.liveFormat(null, now), null);
+});
+
+test('saved defence is per format: an old 3v3 list never blocks units in a 5v5 scout', () => {
+  const old = { myAlly: '111111111', myDefence: { ids: [], squads: [['A1', 'A2', 'A3'], ['B1', 'B2', 'B3'], ['C1', 'C2', 'C3', 'C4', 'C5'], ['P1']], saved: '2026-11-20T00:00:00Z' } };
+  const T = load({ storage: { 'gacScoutPlus:settings': JSON.stringify(old) } });
+  assert.ok(!T.store.myDefence, 'old single list removed');
+  assert.deepStrictEqual(plain(T.store.myDefenceByFmt['3v3'].squads), [['A1', 'A2', 'A3'], ['B1', 'B2', 'B3'], ['P1']], 'squads of 3 and the part squad (list is mostly 3s) go to 3v3');
+  assert.deepStrictEqual(plain(T.store.myDefenceByFmt['5v5'].squads), [['C1', 'C2', 'C3', 'C4', 'C5']]);
+  assert.strictEqual(T.myDefStore('5v5').ids.includes('A1'), false, 'no 3v3 unit is on the 5v5 list');
+  const mine = ['A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'D1', 'D2', 'D3', 'D4', 'D5'].map(id => unit(id));
+  const S = mkS(T, { mine });
+  S.oppHist.fmt = '5v5'; S.myHist.fmt = '5v5';
+  setDefence(S, []);
+  S.metaSG = T.metaMap([[5000, 0.2, 60, ['D1', 'D2', 'D3', 'D4', 'D5']]]);
+  S.defCands = T.defenceCandidates(S);
+  T.setExporting(true);
+  T.plan(S);
+  const html = T.viewBrief();
+  T.setExporting(false);
+  assert.ok(html.includes('No 5v5 defence saved yet') && html.includes('only used in 3v3 scouts'), 'the export says the 3v3 list is set aside');
+});
+
+test('HotUtils daily copy: last season of the format is still used in week 1 (5v5 Kyber, season 84 dated 27 Nov)', () => {
+  const T = load();
+  const d = { mode: '5v5', league: 'KYBER', season: 84, asOf: '2026-11-27T02:18:48.735Z', rows: [[67883, 0.2176, 63.03, ['GLAHSOKATANO', 'EZRAEXILE', 'GENERALSYNDULLA', 'HUYANG', 'PADAWANSABINE']]] };
+  const hu = T.huCopy(d, '5v5', 'KYBER', Date.parse('2026-12-03T06:00:00Z'));
+  assert.ok(hu && hu.season === 84 && Object.keys(hu.meta).length === 1);
+  assert.strictEqual(T.huCopy(d, '3v3', 'KYBER', Date.parse('2026-12-03T06:00:00Z')), null, 'wrong format is refused');
+  assert.strictEqual(T.huCopy(d, '5v5', 'KYBER', Date.parse('2027-02-01T00:00:00Z')), null, 'very old copy is refused');
+});
+
+test('Insight: a throttled read waits and retries; a read that never finishes is not cached', async () => {
+  let calls = 0, mode = 'throttleOnce';
+  const fetch = async url => {
+    calls++;
+    if (mode === 'throttleOnce' && calls === 1) return { ok: false, status: 429, headers: { get: () => '0.01' } };
+    if (mode === 'always') return { ok: false, status: 429, headers: { get: () => '0.01' } };
+    return { ok: true, status: 200, json: async () => ({ data: { battles: [{ defenseLeadId: 'A', defenseMemberIds: ['B', 'C'], attackLeadId: 'XX', attackMemberIds: ['YY', 'ZZ'], count: 40, percentage: 0.8, avgBannersWinsOnly: 55 }] } }) };
+  };
+  const T = load({ fetch });
+  const I = () => ({ season: 'S86', league: 'KYBER', sz: 3, dn: 2, div: 20, ok: true, gap: 1, next: 0, until: 0, waited: 0, throttled: 0, hits: 0 });
+  const I1 = I();
+  const v = await T.insightSquad(I1, ['A', 'B', 'C'], null, ['none']);
+  assert.ok(v && v.n > 0, 'read after the retry');
+  assert.strictEqual(I1.hits, 1);
+  mode = 'always'; calls = 0;
+  const I2 = I();
+  const w = await T.insightSquad(I2, ['Q', 'R', 'S'], null, ['none']);
+  assert.strictEqual(w, null, 'a read that kept being throttled gives nothing');
+  assert.strictEqual(await T.insightSquad(I2, ['Q', 'R', 'S'], null, ['none']), null);
+  assert.strictEqual(I2.ok, false, 'Insight stops after repeated throttling');
+  assert.ok(!Object.keys(T.gstore.leads).some(k => k.includes('Q>R,S')), 'nothing cached for the unfinished squad');
+  assert.ok(Object.keys(T.gstore.leads).some(k => k.includes('A>B,C')), 'the finished squad is cached, so a rescout resumes');
+});
+
+test('Insight: squads still missing are listed in the export', () => {
+  const T = load();
+  const S = mkS(T, { mine: [unit('A'), unit('B'), unit('C')] });
+  setDefence(S, [['A', 'B', 'C']]);
+  S.INS = { league: 'KYBER', dn: 2, cand: {}, ctr: {} };
+  T.setInsMiss({ 'cand|A>B,C|dc': { kind: 'cand', sq: ['A', 'B', 'C'] }, 'ctr|X>Y,Z|': { kind: 'ctr', sq: ['X', 'Y', 'Z'] } });
+  const w = T.insMissingW().join(' ');
+  assert.ok(w.includes('your defence: A / B / C') && w.includes('counters for their: X / Y / Z'));
+  assert.deepStrictEqual(plain(T.insMissList().counters), [['X', 'Y', 'Z']]);
 });
