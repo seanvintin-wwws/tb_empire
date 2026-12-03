@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.9.1';
+  const VERSION = '3.10.0';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -1092,6 +1092,20 @@
     [...(S.defs || []), ...(S.unseen || [])].forEach(defDc);
   }
 
+  // undefined: the pick doesn't lean on a datacron; null: it does, and no backup was found; else { c, est, n }
+  function backupFor(p, taken, blocked) {
+    const c0 = p.pick, needs = c0.estNo == null || c0.gNoN < 20 || c0.estNo <= p.est - 0.05;
+    if (!needs) return undefined;
+    const busy = new Set([...[...taken].filter(u => !c0.squad.includes(u)), ...blocked]);
+    let best = null;
+    (p.d.counters || []).forEach(c => {
+      if (c === c0 || c.lead === c0.lead || !c.own || c.squad.some(u => busy.has(u))) return;
+      const o = !c.myDc ? { c, est: c.est, n: c.total } : c.estNo != null && c.gNoN >= 20 ? { c, est: c.estNo, n: c.gNoN + c.n } : null;
+      if (o && o.n && (!best || o.est > best.est)) best = o;
+    });
+    return best;
+  }
+  const backupH = p => p.backup === undefined ? '' : `<div class="sub">Backup without a datacron: ${p.backup ? `${esc(p.backup.c.squad.map(nm).join(' / '))} ${pct(p.backup.est)} (${kNum(p.backup.n)} battles)` : 'none found'}</div>`;
   function plan(S) {
     likelyModel(S); // again now the meta hold % has loaded
     assignDcs(S);
@@ -1164,6 +1178,9 @@
       const clash = !p && (free[i][0] || d.counters.find(c => c.own));
       return { d, pick: p, dcOn: !!best.dc[i], dcX: best.dc[i] || null, est: p ? estX(p, best.dc[i] || null) : null, clash, clashWith: clash ? clash.squad.filter(u => taken.has(u) || blocked.has(u)) : [] };
     });
+    // a pick whose estimate leans on your datacron (rated with it, and without it clearly lower or unknown) gets a backup:
+    // the best other owned counter whose win % doesn't need a datacron, using no unit from another battle or your defence
+    S.plan.forEach(p => { p.backup = undefined; if (p.pick && p.dcX) p.backup = backupFor(p, taken, blocked); });
     // suggested defence, kept clear of the attack plan, my placed defence and each other; a datacron goes to one team only
     const busy = new Set([...taken, ...blocked]);
     const busyDc = new Set([...S.myDcRes, ...takenDc]);
@@ -1544,7 +1561,7 @@
       rosterDatacrons: (() => { try { const d = dcStats(), f = x => ({ liveSets: x.live, level15: x.l15, level9plus: x.l9, level6plus: x.l6, level3plus: x.l3, level9plusFitLikelyTeams: x.fit9 }); return { note: "swgoh.gg doesn't show which datacron is placed on which team: level9plusFitLikelyTeams counts datacrons that could be used", me: f(d.me), opp: f(d.opp) }; } catch (e) { return null; } })(),
       myDefence: ids(S.locked), myFleet: ids(S.fleet), theirDefenceTickedInGame: [...seenSet()],
       planSearch: S.planSearch ? { result: S.planSearch.complete ? 'best plan among the counters tried' : 'search limit reached: best plan found so far', nodes: S.planSearch.nodes, countersTriedPerDefence: S.planSearch.countersTried } : null,
-      attackPlan: (S.plan || []).map(p => ({ their: p.d.squad, likely: p.d.likely, setShare: p.d.share, setLastRound: !!p.d.lastRound, attackUse: p.d.attackUse != null ? +p.d.attackUse.toFixed(2) : null, held: p.d.held, attacks: p.d.n, zone: zoneTxt(p.d), counter: p.pick ? p.pick.squad : null, datacron: p.dcX ? dcNo(p.dcX.dc) + ' ' + T0(dcTxt(p.dcX, '')) : null, est: p.est ?? null, clash: p.clash ? p.clash.squad : null })),
+      attackPlan: (S.plan || []).map(p => ({ their: p.d.squad, likely: p.d.likely, setShare: p.d.share, setLastRound: !!p.d.lastRound, attackUse: p.d.attackUse != null ? +p.d.attackUse.toFixed(2) : null, held: p.d.held, attacks: p.d.n, zone: zoneTxt(p.d), counter: p.pick ? p.pick.squad : null, datacron: p.dcX ? dcNo(p.dcX.dc) + ' ' + T0(dcTxt(p.dcX, '')) : null, est: p.est ?? null, clash: p.clash ? p.clash.squad : null, backupWithoutDatacron: p.backup === undefined ? undefined : p.backup ? { squad: p.backup.c.squad, est: +p.backup.est.toFixed(3), battles: p.backup.n } : 'none found' })),
       suggestedDefence: (S.defPlan || []).map(c => ({ squad: c.squad, holdEst: c.eff ?? c.score, conf: c.conf, datacron: c.useDc && c.dc ? T0(dcTxt(c.dc, '')) : null,
         insight: insEff(c) ? { hold: insEff(c).h, battles: insEff(c).n, datacron: c.useDc && c.dc ? 'with' : 'without' } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null,
         swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null, betterLeadOrder: (c.sgAlt || [])[0] && (!c.sg || c.sgAlt[0].h - c.sg.h >= 0.02) ? { squad: c.sgAlt[0].u, hold: c.sgAlt[0].h, battles: c.sgAlt[0].n } : null })),
@@ -1591,6 +1608,7 @@
     const parts = [`# GAC Scout+ report${compact ? ' (short, for AI)' : ''}: ${S.me.name} vs ${S.opp.name}`, '', aiGuide(compact), '',
       `Generated ${new Date().toLocaleString()} by GAC Scout+ v${VERSION} on swgoh.gg. Format ${S.oppHist.fmt}. Your ally code ${fmtAlly(S.me.ally)}, opponent ${fmtAlly(S.opp.ally)}.`,
       `Counters shown: teams you own. Attack plan ranked by: ${S.rank === 'banners' ? 'most banners' : 'best win %'}. Keep GLs for attack: ${S.keepGL ? 'yes' : 'no'}.`, '',
+      (() => { try { return mdOf(atGlance()); } catch (e) { return ''; } })(), '',
       '## Summary', '', mdOf(headH())];
     try {
       [...TABS, ['rounds', 'Round by round']].filter(([k]) => !(compact && k === 'time')).forEach(([k, l]) => { let b; try { b = mdOf(VIEWS[k]()); } catch (e) { b = `(this tab could not be exported: ${e.message})`; } parts.push('', `# Tab: ${l}`, '', b); });
@@ -2064,6 +2082,7 @@
     h += `<p>${checks.join('<br>')}</p>`;
     // 5. attack plan
     h += attackShortH('5. ');
+    if (EXPORTING) h += dcEdgeH();
     // 6. warnings
     const W = [];
     const thin = [...R.mine.filter(c => !R.outSet.has(c)), ...R.swaps.map(x => x.in)].filter(c => !metaList(c).some(m => m.n >= 20));
@@ -2119,7 +2138,7 @@
   // the short attack plan (brief section 5, and the short brief)
   function attackShortH(no = '') {
     if (!(S.plan || []).length) return theirDefBox();
-    return `<h3>${no}Attack plan (short)</h3>${theirDefBox()}<table class="stack"><tr><th>Their defence</th><th>Your counter</th><th>Est. win</th></tr>${S.plan.map(p => `<tr><td>${squadH(p.d.squad, 'opp')}<div class="sub">${esc(zoneTxt(p.d))} · ${seenTxt(p.d)}</div></td><td>${p.pick ? squadH(p.pick.squad, 'me') + (p.dcX ? `<div class="sub">with your ${dcNo(p.dcX.dc)} ${dcTxt(p.dcX, '')}</div>` : '') + speedH(p.pick, p.d) : '<span class="warn">No free counter</span>'}</td><td>${p.pick ? pct(p.est) + (p.pick.conf === 'low' ? ' <span class="warn">⚠ thin</span>' : '') : '–'}</td></tr>`).join('')}</table>`;
+    return `<h3>${no}Attack plan (short)</h3>${theirDefBox()}<table class="stack"><tr><th>Their defence</th><th>Your counter</th><th>Est. win</th></tr>${S.plan.map(p => `<tr><td>${squadH(p.d.squad, 'opp')}<div class="sub">${esc(zoneTxt(p.d))} · ${seenTxt(p.d)}</div></td><td>${p.pick ? squadH(p.pick.squad, 'me') + (p.dcX ? `<div class="sub">with your ${dcNo(p.dcX.dc)} ${dcTxt(p.dcX, '')}</div>` : '') + backupH(p) + speedH(p.pick, p.d) : '<span class="warn">No free counter</span>'}</td><td>${p.pick ? pct(p.est) + (p.pick.conf === 'low' ? ' <span class="warn">⚠ thin</span>' : '') : '–'}</td></tr>`).join('')}</table>`;
   }
   // the short Decision brief: one line per defence squad, the swaps, expected holds and the short attack plan
   function briefShort(R, top2, zs) {
@@ -2155,11 +2174,11 @@
     }
     h += `<h2>Suggested attack plan</h2><p class="sub">The combination of your counters with the best overall result against the defences they usually set, never reusing a unit or anything on your defence.</p>
       ${theirDefBox()}<div class="filters">Rank by: ${chip('odds', 'Best win %')}${chip('banners', 'Most banners')}</div>
-      <table class="stack"><tr><th>Their likely defence</th><th>Your counter</th><th>Est. win for you</th><th>Avg banners</th></tr>${S.plan.map(({ d, pick, dcOn, dcX, est, clash, clashWith }) => `<tr>
+      <table class="stack"><tr><th>Their likely defence</th><th>Your counter</th><th>Est. win for you</th><th>Avg banners</th></tr>${S.plan.map(pl => { const { d, pick, dcOn, dcX, est, clash, clashWith } = pl; return `<tr>
       <td>${squadH(d.squad, 'opp')}<div class="sub">${zoneLong(d)} · ${d.unseen ? 'never seen on their defence before' : `likely next round ${pct(d.likely)} (set in ${pct(d.share)} of their last ${S.span} rounds${likelyWhy(d) ? '; ' + likelyWhy(d) : ''})${d.recent ? '' : ' · not used last season'} · held ${pct(d.holdRate)} of ${d.n} attacks`}${seenSet().has(d.lead) ? ' · <b class="opp">seen in game</b>' : ''}</div>${theirDcLine(d.lead)}${theirOmiLine(d)}${dcLine(S.dcDef, d.lead)}</td>
-      <td>${pick ? squadH(pick.squad, 'me') + `<div class="sub">${recTxt(pick)}</div>` + myDcLine(pick, dcOn, dcX || pick.myDc) + speedH(pick, d) : clash ? `<span class="warn">Best owned counter (${esc(nm(clash.lead))}, ${pct(clash.est)}) needs ${clashWith.map(nm).map(esc).join(', ')}, already on your defence or used above.</span>` : '<span class="warn">No recorded counter you own. Check the counters tab with "All recorded".</span>'}</td>
+      <td>${pick ? squadH(pick.squad, 'me') + `<div class="sub">${recTxt(pick)}</div>` + myDcLine(pick, dcOn, dcX || pick.myDc) + backupH(pl) + speedH(pick, d) : clash ? `<span class="warn">Best owned counter (${esc(nm(clash.lead))}, ${pct(clash.est)}) needs ${clashWith.map(nm).map(esc).join(', ')}, already on your defence or used above.</span>` : '<span class="warn">No recorded counter you own. Check the counters tab with "All recorded".</span>'}</td>
       <td>${pick ? bar(est) + confH(pick) + (pick.delta ? `<div class="sub">${pick.delta > 0 ? '+' : ''}${pick.delta.toFixed(1)} relic vs their team</div>` : '') : ''}</td>
-      <td>${pick ? `<b class="ban">${banTxt(pick)}</b>${pick.avgBan ? '<div class="sub">banners per win</div>' : ''}` : ''}</td></tr>`).join('')}</table>`;
+      <td>${pick ? `<b class="ban">${banTxt(pick)}</b>${pick.avgBan ? '<div class="sub">banners per win</div>' : ''}` : ''}</td></tr>`; }).join('')}</table>`;
     const seenNow = seenSet();
     if (S.unseen.some(d => !seenNow.has(d.lead))) h += foldH('unseen', 'Other teams they could set', `<p class="sub">Strong teams in their roster that haven't shown up on their defence (swgoh.gg only records defences that got attacked). Your best free counter, not counted in the plan above.</p>
       <table class="stack"><tr><th>Their team</th><th>Your best counter</th><th>Est. win</th></tr>${S.unseen.filter(d => !seenNow.has(d.lead)).map(d => {
@@ -2222,7 +2241,7 @@
       <div class="filters"><label class="tog"><input type="checkbox" id="keepgl" ${S.keepGL ? 'checked' : ''}> Keep Galactic Legends for attack: <b>${S.keepGL ? 'on' : 'off'}</b>${S.keepGL ? '' : ' (GL teams can be suggested for defence)'}</label></div>
       ${S.defPlan.length ? `<table class="stack"><tr><th>Your defence</th><th>Score <small>(ranking, ~hold vs this opponent)</small></th><th>Evidence</th><th></th></tr>${S.defPlan.map(c => { const m = !c.useDc && c.dc && c.no ? c.no.meta : c.meta, vs = !c.useDc && c.dc && c.no ? c.no.vs : c.vs; return `<tr>
       <td>${squadH(c.squad, 'me')}</td><td>${bar(c.eff ?? c.score)}${confH({ conf: c.conf, total: c.n + c.gN + (m ? m.n : 0) })}</td>
-      <td class="sub">${dcAdvice(c)}${omiAdvice(c)}${metaH(c)}${sgH(c)}${c.n ? `Held ${c.held}/${c.n} in these histories` : 'Not in these histories'}${c.myN ? ` · on your defence ${c.myHeld}/${c.myN}` : ''}${vs.slice(0, 3).map(v => `<br>vs ${esc(nm(v.lead))}${S.INS && c.dBand !== undefined ? (v.theirDc ? ' (with their datacron)' : ' (no datacron of theirs fits)') : ''}: ${v.n ? `held ${v.held}/${v.n}` : ''}${v.n && v.gN ? ' · ' : ''}${v.gN ? `${c.exactVs ? src : 'swgoh.gg, any ' + esc(nm(c.lead)) + ' team,'} ${pct(v.gHold)} of ${kNum(v.gN)}` : ''}`).join('')}</td>
+      <td class="sub">${dcAdvice(c)}${omiAdvice(c)}${m && m.src !== 'hu' ? expiredH(c) : ''}${metaH(c)}${sgH(c)}${c.n ? `Held ${c.held}/${c.n} in these histories` : 'Not in these histories'}${c.myN ? ` · on your defence ${c.myHeld}/${c.myN}` : ''}${vs.slice(0, 3).map(v => `<br>vs ${esc(nm(v.lead))}${S.INS && c.dBand !== undefined ? (v.theirDc ? ' (with their datacron)' : ' (no datacron of theirs fits)') : ''}: ${v.n ? `held ${v.held}/${v.n}` : ''}${v.n && v.gN ? ' · ' : ''}${v.gN ? `${c.exactVs ? src : 'swgoh.gg, any ' + esc(nm(c.lead)) + ' team,'} ${pct(v.gHold)} of ${kNum(v.gN)}` : ''}`).join('')}</td>
       <td><button class="chip" data-lock="${esc(c.squad.join(','))}">I've set this</button></td></tr>`; }).join('')}</table>`
         : '<p class="sub">No recorded defence squads you own are free. Remove some units from your defence list, or untick "Keep Galactic Legends for attack".</p>'}
       ${viewMetaOwned()}`;
@@ -2244,7 +2263,7 @@
       <p class="sub">Exact squads, leader first. ${S.INS ? insLabel('div') + ' only for squads Insight checked this scout; ' : ''}HotUtils is the pasted league meta${S.HU ? ` (${nice(S.HU.league)}, season ${S.HU.season})` : ' (not pasted)'}; ${sgLabel()} is https://swgoh.gg/gac/squads/?sort=percent. ⚠ marks a better lead order for the same units.</p>
       <table class="stack"><tr><th>Squad</th><th>${sgLabel()}</th><th>HotUtils</th><th>${S.INS ? insLabel('div') : 'Insight'}</th><th>Better order on swgoh.gg</th></tr>${rows.map(c => {
         const alt = (c.sgAlt || [])[0], better = alt && (!c.sg || alt.h - c.sg.h >= 0.02);
-        return `<tr><td>${squadH(c.squad, 'me')}${onDef(c) ? '<div class="sub"><b class="me">on your defence</b></div>' : c.usesDef ? '<div class="sub">uses units already on your defence</div>' : ''}</td><td>${f(c.sg)}</td><td>${f(c.hu)}</td><td>${insCell(c)}</td><td>${better ? `<span class="warn">⚠ ${esc(nm(alt.u[0]))} leading: ${pct(alt.h)} of ${kNum(alt.n)}</span>` : ''}</td></tr>`;
+        return `<tr><td>${squadH(c.squad, 'me')}${onDef(c) ? '<div class="sub"><b class="me">on your defence</b></div>' : c.usesDef ? '<div class="sub">uses units already on your defence</div>' : ''}${expiredH(c)}</td><td>${f(c.sg)}</td><td>${f(c.hu)}</td><td>${insCell(c)}</td><td>${better ? `<span class="warn">⚠ ${esc(nm(alt.u[0]))} leading: ${pct(alt.h)} of ${kNum(alt.n)}</span>` : ''}</td></tr>`;
       }).join('')}</table></details>`;
   }
 
@@ -2356,6 +2375,109 @@
     };
     return { me: one(S.me.dcs, mine), opp: one(S.opp.dcs, theirs) };
   }
+  // ---------- datacron edge (export only): for each squad that matters, their best datacron against yours ----------
+  const dcStr = x => (x ? x.band * 100 + x.dc.lv : 0);
+  const tierTxt = x => (x.band >= 9 ? 'character tier' : x.band >= 6 ? 'faction tier' : 'alignment tier') + (x.hit.length ? ': ' + x.hit.slice(-1)[0] : '');
+  const theirDcTxt = x => (x ? `Lvl ${x.dc.lv} ${setName(x.dc.s)}${x.dc.f ? ' (focused)' : ''}, ${tierTxt(x)}` : 'none');
+  const myDcCell = x => (x ? `${dcNo(x.dc)} Lvl ${x.dc.lv} ${setName(x.dc.s)}, ${tierTxt(x)}` : 'none');
+  const edgeOf = (mine, theirs) => (!mine && !theirs ? 'none' : dcStr(mine) > dcStr(theirs) ? 'yours' : dcStr(mine) < dcStr(theirs) ? 'theirs' : 'even');
+  function dcEdgeRows() {
+    const rows = [], R = S.review || defReview();
+    // your attack plan against their likely defences: their datacron on that defence vs yours on the counter
+    (S.plan || []).filter(p => !p.d.ships).forEach(p => {
+      const th = S.oppDcDef && S.oppDcDef[p.d.lead] || null, mi = p.pick ? p.dcX : null;
+      rows.push({ kind: 'their defence / your attack', theirs: p.d.squad, mine: p.pick ? p.pick.squad : null, th, mi, edge: edgeOf(mi, th) });
+    });
+    // your defence (kept squads, swaps in, then the suggested defence): yours on it vs their datacron on the attacker most
+    // likely to hit it (the package match-up, else their top attacker against it)
+    const seen = new Set(), defs = [...R.mine.filter(c => !R.outSet.has(c)), ...R.swaps.map(x => x.in), ...(S.defPlan || [])].filter(c => !seen.has(ldKey(c.squad)) && seen.add(ldKey(c.squad)));
+    const pkgAtt = c => { const r = S.pkg && [S.pkg.rec, S.pkg.cur].filter(Boolean).flatMap(x => x.rows).find(r => r.c === c && r.att); return r ? r.att.lead : null; };
+    defs.forEach(c => {
+      const lead = pkgAtt(c) || ([...effVs(c)].filter(v => v.n || v.gN).sort((a, b) => (b.weight || 0) - (a.weight || 0))[0] || {}).lead || ((S.atts || []).find(a => !SHIP[a.lead]) || {}).lead;
+      const th = lead && S.oppDcAtt ? S.oppDcAtt[lead] || null : null, mi = c.onDef || c.useDc ? c.dc || null : null;
+      const a = lead && (S.atts || []).find(x => x.lead === lead);
+      rows.push({ kind: 'your defence / their attack', mine: c.squad, theirs: a ? top(a.squads, 1)[0][0].split(',') : lead ? [lead] : null, th, mi, edge: edgeOf(mi, th) });
+    });
+    return rows;
+  }
+  function dcEdgeH() {
+    const rows = dcEdgeRows();
+    if (!rows.length) return '';
+    const sq = l => (l ? esc(l.map(nm).join(' / ')) : '–');
+    return `<h3>Datacron edge</h3><p class="sub">Their best datacron that fits (from their datacrons, one per team, likely defences first) against yours (as placed in this plan). Edge compares the working tier (character, faction, alignment), then the level.</p>
+      <table class="stack"><tr><th>Squad</th><th>Their best datacron</th><th>Your datacron</th><th>Edge</th></tr>${rows.map(r => `<tr><td>${r.kind === 'their defence / your attack' ? `Their ${sq(r.theirs)} vs your ${sq(r.mine)}` : `Your ${sq(r.mine)} vs their ${sq(r.theirs)}`}</td><td>${esc(theirDcTxt(r.th))}</td><td>${esc(myDcCell(r.mi))}</td><td>${r.edge}</td></tr>`).join('')}</table>`;
+  }
+
+  // ---------- hold % that may be inflated by a datacron set that has since expired ----------
+  // From the datacrons seen in both players' GAC battles (swgoh.gg's battle cards give each datacron's set, level,
+  // focus and boosted characters) and swgoh.gg's datacron list (which sets are expired, and when). A set counts when it
+  // ended after the season the hold % comes from started. HotUtils' figures leave expired datacrons out, so only
+  // Insight and the swgoh.gg squads page are flagged. Only datacrons seen in these two histories can be found.
+  function expiredIdx() {
+    if (S._expIdx) return S._expIdx;
+    const byName = {}; Object.entries(NAME || {}).forEach(([id, n]) => (byName[n] = id));
+    const idx = {};
+    [S.oppHist, S.myHist].forEach(h => (h && h.battles || []).forEach(b => [b.adc, b.ddc].forEach(d => {
+      if (!d || !d.s) return;
+      const si = S0_sets[d.s];
+      if (!si || si.active || !si.exp) return;
+      const kind = d.f ? 'focused' : d.t >= 9 ? 'level 9' : '';
+      if (!kind) return;
+      (d.c || []).forEach(n => { const id = byName[n]; if (!id) return; const k = id + '|' + d.s; if (!idx[k] || (kind === 'focused' && idx[k].kind !== 'focused')) idx[k] = { id, s: d.s, kind, exp: si.exp }; });
+    })));
+    return (S._expIdx = Object.values(idx));
+  }
+  // when the season of the hold % started: the earliest round of that season in either history, else this event's start
+  function seasonStartOf(season) {
+    const eps = [S.oppHist, S.myHist].flatMap(h => (h && h.rounds || []).filter(r => r.season === season).map(r => r.epoch)).filter(Boolean);
+    return eps.length ? Math.min(...eps) : EVSTART || Date.now() - 35 * DAY;
+  }
+  function expiredWarn(c) {
+    const srcs = [insEff(c) ? 'ins' : null, c.sg ? 'sg' : null].filter(Boolean);
+    if (!srcs.length) return [];
+    // Insight is this season: the latest season in the histories if it started in the last 40 days, else this event
+    const latest = Math.max(0, ...[S.oppHist, S.myHist].flatMap(h => (h && h.rounds || []).map(r => r.season))), ls = seasonStartOf(latest);
+    const insStart = EVSTART && Date.now() - ls > 40 * DAY ? EVSTART : Math.min(ls, EVSTART || ls);
+    const start = Math.min(...srcs.map(x => (x === 'sg' && SG.season ? seasonStartOf(SG.season) : insStart)));
+    return expiredIdx().filter(e => c.squad.includes(e.id) && e.exp > start)
+      .map(e => `hold % may be inflated: ${setName(e.s)} had a ${e.kind} datacron for ${nm(e.id)}, ended ${new Date(e.exp).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`);
+  }
+  const expiredH = c => expiredWarn(c).map(w => `<div class="sub warn">⚠ ${esc(w)}</div>`).join('');
+
+  // ---------- At a glance (export only): top risks and opportunities from the data already in the report ----------
+  function atGlance() {
+    const sq = l => esc(l.map(nm).join(' / '));
+    const risks = [], opps = [];
+    // their attackers with strong records against your defence (package match-up)
+    const P = S.pkg && (S.pkg.rec || S.pkg.cur);
+    (P ? P.rows : []).filter(r => r.att && r.hold <= 0.35 && r.n + r.gN >= 20).forEach(r => risks.push({ w: 1 - r.hold, t: `Their ${sq(r.att.squad)} beats your ${sq(r.c.squad)} about ${pct(1 - r.hold)} of the time (${kNum(r.n + r.gN)} battles).` }));
+    (S.plan || []).forEach(p => {
+      const wt = p.d.likely ?? 1;
+      if (!p.pick && !p.d.ships && wt >= 0.5) risks.push({ w: 0.9 * wt, t: `No free counter of yours for their ${sq(p.d.squad)} (likely ${pct(p.d.likely)}).` });
+      else if (p.pick && p.est < 0.6 && wt >= 0.5) risks.push({ w: (1 - p.est) * wt, t: `Their ${sq(p.d.squad)}: your best free counter ${sq(p.pick.squad)} is only ${pct(p.est)}.` });
+      if (p.pick && !p.d.ships) {
+        const fast = (l, who) => Math.max(0, ...l.map(u => (who.units[u] && who.units[u].spd) || 0)), gap = fast(p.d.squad, S.opp) - fast(p.pick.squad, S.me);
+        if (fast(p.pick.squad, S.me) && gap >= 30) risks.push({ w: 0.5 + gap / 200, t: `Their ${sq(p.d.squad)} is faster than your ${sq(p.pick.squad)} by ${gap} speed (not in the win %).` });
+        if (p.est >= 0.95 && p.pick.conf !== 'low') opps.push({ w: p.est * wt, t: `You beat their ${sq(p.d.squad)} with ${sq(p.pick.squad)} at ${pct(p.est)} (${kNum(p.pick.total)} battles).` });
+        if (p.backup === null) risks.push({ w: 0.4 * wt, t: `Your counter for their ${sq(p.d.squad)} leans on your datacron and there's no backup without one.` });
+      }
+    });
+    try { dcEdgeRows().filter(r => r.edge === 'yours' && r.mi && r.mi.band >= 9).slice(0, 2).forEach(r => opps.push({ w: 0.5, t: `Datacron edge: your ${esc(myDcCell(r.mi))} on ${sq(r.mine)}${r.theirs ? ` vs their ${sq(r.theirs)}` : ''}.` })); } catch (e) {}
+    let R = S.review; try { R = R || defReview(); } catch (e) {}
+    (R && R.swaps || []).forEach(x => opps.push({ w: 0.6, t: `Suggested swap: ${sq(x.in.squad)} for ${sq(x.out.squad)}.` }));
+    // confidence: what the numbers are missing
+    const low = [];
+    if (S.HU && SG.season && S.HU.season && S.HU.season < SG.season) low.push(`HotUtils is still on season ${S.HU.season}`);
+    if (EVSTART && Date.now() - EVSTART < 8 * DAY && S.liveFmt) low.push('week 1 of the event, so this season\'s numbers are thin');
+    if (!S.INS) low.push('no GAC Insight');
+    else if (insMissingW().length) low.push('some squads are missing GAC Insight');
+    if (!S.HU) low.push('no HotUtils data');
+    if (S.note) low.push('some swgoh.gg pages didn\'t load');
+    const by = l => l.sort((a, b) => b.w - a.w).slice(0, 3).map(x => `<li>${x.t}</li>`).join('');
+    return `<h2>At a glance</h2><p><b>Top risks</b></p><ul>${by(risks) || '<li>None stood out.</li>'}</ul><p><b>Top opportunities</b></p><ul>${by(opps) || '<li>None stood out.</li>'}</ul>
+      <p>Confidence: <b>${low.length >= 2 ? 'low' : low.length ? 'medium' : 'normal'}</b>${low.length ? ` (${low.join('; ')})` : ''}. No overall win chance is given: the data doesn't support one.</p>`;
+  }
+
   function viewRoster() {
     const me = S.me, op = S.opp;
     const stats = p => { const us = Object.values(p.units), ch = us.filter(u => !u.ship); return { gls: us.filter(u => u.gl).length, r10: ch.filter(u => u.relic >= 10).length, r9: ch.filter(u => u.relic >= 9).length, r7: ch.filter(u => u.relic >= 7).length, r5: ch.filter(u => u.relic >= 5).length, zetas: ch.reduce((a, u) => a + u.zetas, 0), omis: ch.reduce((a, u) => a + u.omis, 0), ships7: us.filter(u => u.ship && u.stars >= 7).length }; };
@@ -2389,7 +2511,7 @@
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insightSquad, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
       ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, defenceCandidates, plan, defReview, packageSim, lastRoundDefence, staleDefence,
-      speedH, seenSet, setSeen, applySwap, effS, insEff, viewBrief, viewRoster, dcStats, reportData, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
+      speedH, seenSet, setSeen, applySwap, effS, insEff, viewBrief, viewRoster, dcStats, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;
   }

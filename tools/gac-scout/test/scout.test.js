@@ -482,3 +482,48 @@ test('roster compare: datacron rows count live sets cumulatively and level 9s th
   assert.ok(/Level 9\+<\/td><td class="me">2<\/td><td class="opp">2<\/td><td class="pos">\+0/.test(h), 'same columns and colouring as the other rows');
   assert.strictEqual(T.reportData().rosterDatacrons.me.level9plusFitLikelyTeams, 1);
 });
+
+test('attack plan: a counter that leans on your datacron gets a backup without one, clear of units used elsewhere', () => {
+  const T = load();
+  const S = mkS(T, { mine: ['A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'C1', 'C2', 'C3'].map(id => unit(id)) });
+  const pick = { lead: 'A1', squad: ['A1', 'A2', 'A3'], own: true, est: 0.9, estNo: 0.7, gNoN: 100, myDc: {}, total: 200, n: 0 };
+  const noDc = { lead: 'B1', squad: ['B1', 'B2', 'B3'], own: true, est: 0.8, myDc: null, total: 150, n: 0 };
+  const clash = { lead: 'C1', squad: ['C1', 'C2', 'C3'], own: true, est: 0.95, myDc: null, total: 300, n: 0 };
+  const p = { d: { counters: [pick, clash, noDc] }, pick, dcX: {}, est: 0.9 };
+  const b = T.backupFor(p, new Set(['A1', 'A2', 'A3', 'C1']), new Set());
+  assert.strictEqual(b.c.lead, 'B1', 'C1 is used in another battle');
+  assert.strictEqual(T.backupFor({ ...p, pick: { ...pick, estNo: 0.88 } }, new Set(), new Set()), undefined, 'no backup when the datacron barely matters');
+  assert.strictEqual(T.backupFor({ ...p, d: { counters: [pick] } }, new Set(), new Set()), null, 'none found');
+});
+
+test('expired datacron: a hold % from a season when an expired set had a level 9 roll for a squad unit is flagged', () => {
+  const T = load();
+  const S = mkS(T, { mine: [unit('REY'), unit('BEN'), unit('CAL')] });
+  T.setNames({ REY: 'Rey', BEN: 'Ben', CAL: 'Cal' });
+  T.setSets({ 7: { n: 'Old set', active: false, exp: Date.parse('2026-11-25T00:00:00Z') }, 8: { n: 'Live set', active: true, exp: 0 } });
+  S.oppHist.rounds = [{ season: 85, epoch: Date.parse('2026-11-01T00:00:00Z') }];
+  S.oppHist.battles = [{ adc: { s: 7, t: 9, f: false, c: ['Rey'] }, ddc: { s: 8, t: 9, f: true, c: ['Ben'] } }];
+  T.setEvStart(Date.parse('2026-11-30T00:00:00Z'));
+  const c = { squad: ['REY', 'BEN', 'CAL'], sg: { h: 0.3, n: 500 } };
+  const w = T.expiredWarn(c);
+  assert.strictEqual(w.length, 1, 'only the expired set counts');
+  assert.match(w[0], /hold % may be inflated: Old set had a level 9 datacron for Rey, ended/);
+  assert.strictEqual(T.expiredWarn({ squad: ['REY'], hu: { h: 0.3, n: 500 } }).length, 0, 'HotUtils leaves expired datacrons out');
+});
+
+test('datacron edge and At a glance: built from loaded data, no invented win chance', () => {
+  const T = load();
+  const S = mkS(T, { mine: ['A1', 'A2', 'A3'].map(id => unit(id)), theirs: ['X1', 'X2', 'X3'].map(id => unit(id)) });
+  const dc = (id, lv, band) => ({ dc: { id, s: 1, lv, f: false }, band, hit: ['Hero'] });
+  S.me.dcs = [{ id: 'm1', s: 1, lv: 9, f: false, ab: [] }];
+  const d = { lead: 'X1', squad: ['X1', 'X2', 'X3'], likely: 0.9, ships: false, rounds: new Set() };
+  const pick = { lead: 'A1', squad: ['A1', 'A2', 'A3'], est: 0.97, conf: 'high', total: 400 };
+  S.oppDcDef = { X1: dc('o1', 6, 6) }; S.oppDcAtt = {};
+  S.plan = [{ d, pick, dcX: { ...dc('m1', 9, 9), dc: S.me.dcs[0] }, est: 0.97, backup: undefined }];
+  S.defPlan = []; S.review = { mine: [], swaps: [], outSet: new Set(), dropped: [] };
+  const rows = T.dcEdgeRows();
+  assert.strictEqual(rows[0].edge, 'yours');
+  const g = T.atGlance();
+  assert.ok(g.includes('Top risks') && g.includes('You beat their X1 / X2 / X3 with A1 / A2 / A3 at 97%'));
+  assert.ok(/Confidence: <b>(low|medium|normal)<\/b>/.test(g) && g.includes('no GAC Insight'));
+});

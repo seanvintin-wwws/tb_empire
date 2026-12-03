@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.9.1** (3 Dec 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.10.0** (3 Dec 2026).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,11 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.10.0 — 3 Dec 2026.** All from data already loaded; no new inputs or requests.
+  - Attack plan (page + export): when a pick is rated with your datacron and its without-datacron figure is 5+ points lower, unknown or under 20 battles, one line "Backup without a datacron: <squad> N% (battles)" or "none found" (`backupFor`: best other owned counter whose win % needs no datacron, no unit from another battle or your defence; JSON `attackPlan[].backupWithoutDatacron`).
+  - Export Decision brief: "Datacron edge" table (`dcEdgeRows`): attack plan rows (their datacron on that defence from `oppDcDef` vs yours from the plan) and your defence rows (kept, swaps in, suggested; yours vs `oppDcAtt` on the attacker the package matches to it, else their top attacker). Edge = working tier, then level.
+  - Expired-datacron warning in the Hold % table and Suggested defence (`expiredWarn`). swgoh.gg's datacron set pages are same-site, so reachable, but their layout couldn't be checked from a Claude session (swgoh.gg's bot check blocks it). The battle cards Scout+ already reads carry each datacron's set, level, focus and boosted characters, so it uses those: datacrons seen in the two players' histories only, sets whose expiry (from /datacrons/) is after the hold-% season started. Not applied to HotUtils figures (hideExpired).
+  - Export "At a glance" above the Summary (`atGlance`): top 3 risks (their attackers beating your defence ≥65% with 20+ battles, likely defences with no or weak counter, speed gaps ≥30, datacron-dependent picks with no backup), top 3 opportunities (counters ≥95%, level 9 datacron edges, suggested swaps), confidence normal/medium/low from missing Insight/HotUtils, week 1, HotUtils on an older season, failed pages. No overall win chance.
 - **v3.9.1 — 3 Dec 2026.** Roster compare has datacron rows (live sets only, as in "Datacrons counted"): Datacrons (live sets), Level 15, Level 9+, Level 6+, Level 3+ (cumulative), and "Level 9s that fit their likely teams" (`dcStats()`: level 9+ datacrons where `dcFit` gives any band for a team that player is likely to use; yours = saved defence + suggested defence + attack plan, theirs = likely defences (ticked, else likely ≥ 50% or recent) + top 12 attack teams). One-line note under the table: "could be used", since swgoh.gg doesn't show placement. Also in the export (Roster tab and JSON `rosterDatacrons`). No new requests.
 - **v3.9.0 — 3 Dec 2026 (Season 86, 5v5, week 1; scout of 637948533 showed three problems).**
   - Format Auto now follows the GAC event running now (swgoh.gg `/api/v1/gac/config-data/`: active event start/end, season squad size); falls back to their last finished event only when no event is running. It had picked 3v3 in a live 5v5 event.
