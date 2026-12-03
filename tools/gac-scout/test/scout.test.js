@@ -479,16 +479,17 @@ test('roster compare: datacron rows count live sets cumulatively and level 9s th
   assert.deepStrictEqual(plain(d.opp), { live: 2, l15: 0, l9: 2, l6: 2, l3: 2, fit9: 1 });
   const h = T.viewRoster();
   assert.ok(h.includes('Datacrons (live sets)') && h.includes('Level 9s that fit their likely teams') && h.includes('could be used'));
-  assert.ok(/Level 9\+<\/td><td class="me">2<\/td><td class="opp">2<\/td><td class="pos">\+0/.test(h), 'same columns and colouring as the other rows');
-  assert.ok(/<tr class="dctog" data-dctog><td colspan="4">Datacrons ▸<\/td><\/tr>/.test(h), 'one closed "Datacrons ▸" row on the page');
-  assert.ok(/<tr class="dcx hide"><td>Level 9\+/.test(h) && /<p class="sub dcx hide">/.test(h), 'datacron rows and note hidden by default');
+  assert.ok(/Level 9\+<\/span><\/td><td class="me">2<\/td><td class="opp">2<\/td><td class="pos">\+0/.test(h), 'same columns and colouring as the other rows');
+  assert.ok(/<tr class="dcgap"><td colspan="4"><\/td><\/tr><tr class="dcsec" data-dctog><td colspan="4">Datacrons <span class="arr">▸<\/span><\/td><\/tr>/.test(h), 'a gap, then a closed "Datacrons ▸" subheading row');
+  assert.ok(/<tr class="dcx hide"><td>Datacrons \(live sets\)/.test(h), 'the total is a normal row');
+  assert.ok(/<tr class="dcx dcsub hide"><td><span class="dcind">Level 9\+<\/span>/.test(h) && /<p class="sub dcx hide">/.test(h), 'level rows are indented sub-rows, hidden by default with the note');
   T.uiSet('rosterDc', true);
   const open = T.viewRoster();
-  assert.ok(open.includes('Datacrons ▾') && /<tr class="dcx"><td>Level 9\+/.test(open), 'remembered open in this browser');
+  assert.ok(open.includes('<span class="arr">▾</span>') && /<tr class="dcx dcsub"><td><span class="dcind">Level 9\+/.test(open), 'remembered open in this browser');
   T.setExporting(true);
   const exp = T.viewRoster();
   T.setExporting(false);
-  assert.ok(!exp.includes('dctog') && !exp.includes('hide') && exp.includes('Level 9s that fit their likely teams'), 'export shows everything');
+  assert.ok(!exp.includes('data-dctog') && !exp.includes('hide') && exp.includes('<b>Datacrons</b>') && exp.includes('↳ Level 9s that fit their likely teams'), 'export shows everything, sub-rows marked');
   assert.strictEqual(T.reportData().rosterDatacrons.me.level9plusFitLikelyTeams, 1);
 });
 
@@ -535,4 +536,23 @@ test('datacron edge and At a glance: built from loaded data, no invented win cha
   const g = T.atGlance();
   assert.ok(g.includes('Top risks') && g.includes('You beat their X1 / X2 / X3 with A1 / A2 / A3 at 97%'));
   assert.ok(/Confidence: <b>(low|medium|normal)<\/b>/.test(g) && g.includes('no GAC Insight'));
+});
+
+test('roster compare: a level 9 "fits" only on a character or faction tier, never alignment alone (FireFight 18 of 18, 3 Dec 2026)', () => {
+  const T = load();
+  const S = mkS(T, { mine: [unit('REY'), unit('BEN'), unit('CAL'), unit('HAN')] });
+  T.ALIGN.REY = 'Light Side'; T.ALIGN.BEN = 'Light Side'; T.ALIGN.CAL = 'Light Side';
+  T.CATS.CAL = new Set(['Jedi']);
+  const ab = (i, type, id, name) => ({ i, type, id, name });
+  S.me.dcs = [
+    { id: 'a', s: 1, lv: 9, f: false, ab: [ab(3, 2, '', 'Light Side'), ab(6, 3, '', 'Rebel'), ab(9, 4, 'HAN', 'Han')] }, // only the alignment tier matches the team
+    { id: 'b', s: 1, lv: 9, f: false, ab: [ab(3, 2, '', 'Light Side'), ab(6, 3, '', 'Jedi'), ab(9, 4, 'LUKE', 'Luke')] }, // faction tier: Cal is a Jedi
+    { id: 'c', s: 1, lv: 9, f: false, ab: [ab(3, 2, '', 'Dark Side'), ab(6, 3, '', 'Sith'), ab(9, 4, 'REY', 'Rey')] }, // character tier: Rey
+  ];
+  S.plan = []; S.defPlan = []; setDefence(S, [['REY', 'BEN', 'CAL']]);
+  const team = ['REY', 'BEN', 'CAL'];
+  assert.strictEqual(T.dcFitsTeam(S.me.dcs[0], team), false, 'alignment tier alone is not a fit');
+  assert.strictEqual(T.dcFitsTeam(S.me.dcs[1], team), true);
+  assert.strictEqual(T.dcFitsTeam(S.me.dcs[2], team), true);
+  assert.strictEqual(T.dcStats().me.fit9, 2);
 });
