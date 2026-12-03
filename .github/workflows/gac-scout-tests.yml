@@ -5,7 +5,7 @@ on:
     paths: ['tools/gac-scout/**', '.github/workflows/gac-scout-tests.yml']
   push:
     branches: [main]
-    paths: ['tools/gac-scout/**']
+    paths: ['tools/gac-scout/**', '.github/workflows/gac-scout-tests.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,5 +19,16 @@ jobs:
           node-version: 20
       - name: Regression tests
         run: node --test tools/gac-scout/test/scout.test.js
+      # The build minifies with terser. Downloading it on the fly (npx) once hung for 7 minutes and then failed with
+      # ECONNRESET from the npm registry (main run for 06d6221, 3 Dec 2026), so install a fixed version first, with retries.
+      - name: Install terser
+        timeout-minutes: 5
+        run: |
+          for i in 1 2 3; do
+            npm install --no-save --no-package-lock --fetch-retries=4 --fetch-timeout=60000 terser@5.51.4 && exit 0
+            echo "npm install failed (try $i), retrying"; sleep $((15 * i))
+          done
+          exit 1
       - name: Build
+        timeout-minutes: 5
         run: node tools/gac-scout/build.js
