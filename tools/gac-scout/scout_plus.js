@@ -156,7 +156,7 @@
   nav button.on{background:#1b2440;color:#fff;border-bottom-color:#1b2440}
   main{padding:16px 20px 60px;max-width:none}h2{color:#8cc8ff;font-size:17px;margin:24px 0 8px}h3{color:#cfe3ff;font-size:14px;margin:14px 0 6px}
   .vs{display:flex;align-items:center;gap:16px}.vs b{display:block;font-size:18px}.vs small{color:#9aa6c0}.vs .v{color:#ffd166;font-weight:800}
-  .sub{color:#8f9ab5;font-size:12px;margin:4px 0}.sub a,a.lnk{color:#8cc8ff}.warn{color:#ffb86b}.hu{color:#8cc8ff}label.confirm{display:block;margin:6px 0 10px;font-size:13px;cursor:pointer}label.confirm input{margin-right:6px;vertical-align:-2px}
+  .sub{color:#8f9ab5;font-size:12px;margin:4px 0}.sub a,a.lnk{color:#8cc8ff}.warn{color:#ffb86b}.hu{color:#8cc8ff}label.confirm{display:block;margin:6px 0 10px;font-size:13px;cursor:pointer}label.confirm input{width:auto;padding:0;margin:0 6px 0 0;vertical-align:-2px;accent-color:#1f6feb}
   table{border-collapse:collapse;width:100%;color:inherit;font:inherit}th,td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid #1e2742}th{color:#8cc8ff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
   .sq{display:flex;flex-wrap:wrap;gap:4px}.u{display:inline-flex;align-items:center;gap:4px;background:#141b2e;border:1px solid #263050;border-radius:14px;padding:2px 8px 2px 2px;font-size:12px;max-width:230px}
   .u img{width:22px;height:22px;border-radius:50%}.u>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.u i{font-style:normal;font-weight:700;font-size:11px}
@@ -1906,6 +1906,8 @@
       const b = lastEv.filter(b => b.def[0] === sq[0]).sort((a, c) => newer(a.r, c.r) || String(c.date).localeCompare(String(a.date)))[0];
       if (!b) return;
       const ran = b.ddc ? b.ddc.t || 0 : 0;
+      // a datacron from a set that has since expired says nothing about where datacrons are now
+      if (b.ddc && b.ddc.s && S0_sets[b.ddc.s] && !S0_sets[b.ddc.s].active) return;
       if (ran < 9) out.dcLow.push({ sq, x, ran, date: b.date || '' });
     });
     return out;
