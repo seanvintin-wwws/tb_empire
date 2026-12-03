@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.10.1** (3 Dec 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.10.2** (3 Dec 2026).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,7 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.10.2 — 3 Dec 2026.** Sean (3.9.1 live): datacron rows too cluttered and blended into the roster rows, and "Level 9s that fit" showed FireFight 18 of 18 while the Decision brief had #2, #9, #13, #14, #15, #18, #22, #24, #25 spare. Fixes: (1) Roster compare datacrons are their own section: a gap, a "DATACRONS ▸" subheading row with a thin blue divider that toggles the section (closed by default, remembered), the total row, then indented level sub-rows; export has a "Datacrons" row and "↳" sub-rows. (2) "Fit" now needs a character or faction tier to match a unit (`dcFitsTeam`); alignment tiers alone fitted almost every team. The note says which tiers count. "Could be used" still isn't the same as "assigned": the brief's Spare list is one datacron per team in this plan.
 - **v3.10.1 — 3 Dec 2026.** Roster compare's datacron rows and their "could be used" note are behind one "Datacrons ▸" row under the main rows, closed by default; open/closed remembered in this browser (`localStorage['gacScoutPlus:ui'].rosterDc`, try/catch). Export unchanged (always shows them). The Datacron edge table and At a glance are export-only, so they have no page toggle.
 - **v3.10.0 — 3 Dec 2026.** All from data already loaded; no new inputs or requests.
   - Attack plan (page + export): when a pick is rated with your datacron and its without-datacron figure is 5+ points lower, unknown or under 20 battles, one line "Backup without a datacron: <squad> N% (battles)" or "none found" (`backupFor`: best other owned counter whose win % needs no datacron, no unit from another battle or your defence; JSON `attackPlan[].backupWithoutDatacron`).
