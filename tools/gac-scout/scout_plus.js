@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.8.3';
+  const VERSION = '3.9.0';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -86,8 +86,27 @@
       ['myAlly', 'lastOpp', 'myDefence', 'rank', 'keepGL', 'showShips'].forEach(k => { if (store[k] == null && o[k] != null) store[k] = o[k]; });
       localStorage.removeItem('gacScoutPlus:v2');
     }
-    if (!store.myDefence) { const v1 = load('gacScoutPlus:v1'); if (v1.myDefence && Array.isArray(v1.myDefence.ids)) store.myDefence = v1.myDefence; }
+    if (!store.myDefence && !store.myDefenceByFmt) { const v1 = load('gacScoutPlus:v1'); if (v1.myDefence && Array.isArray(v1.myDefence.ids)) store.myDefence = v1.myDefence; }
   } catch (e) {}
+  // Your defence is saved per format (v3.9.0): a 3v3 list must never block units in a 5v5 scout or the other way round.
+  // An older single list is split by squad size: squads of 3 go to 3v3, squads of 5 to 5v5, part squads go with
+  // whichever size the list mostly has.
+  function splitDefByFmt(md) {
+    const sq = Array.isArray(md && md.squads) ? md.squads.filter(q => Array.isArray(q) && q.length) : [];
+    const n3 = sq.filter(q => q.length === 3).length, n5 = sq.filter(q => q.length === 5).length;
+    const main = md && /^[35]v[35]$/.test(md.fmt) ? md.fmt : n5 > n3 ? '5v5' : '3v3';
+    const out = {};
+    sq.forEach(q => { const f = q.length === 3 ? '3v3' : q.length === 5 ? '5v5' : main; (out[f] = out[f] || []).push([...q]); });
+    if (!sq.length && md && Array.isArray(md.ids) && md.ids.length) out[main] = null; // ids only (very old): kept as is
+    return { out, main };
+  }
+  if (store.myDefence) {
+    const md = store.myDefence, by = (store.myDefenceByFmt = store.myDefenceByFmt || {}), { out, main } = splitDefByFmt(md);
+    Object.keys(out).forEach(f => { if (by[f]) return; by[f] = out[f] ? { ids: [...new Set(out[f].flat())], squads: out[f], saved: md.saved } : { ids: md.ids, saved: md.saved }; });
+    delete store.myDefence;
+    try { localStorage.setItem(SKEY, JSON.stringify(store)); } catch (e) {}
+  }
+  const myDefStore = fmt => (store.myDefenceByFmt || {})[fmt || (S && S.oppHist && S.oppHist.fmt) || '3v3'] || null;
   // zones were called Front top / Front bottom / Back before v3.7.1: rename any saved ones
   if (store.defZones) { const RN = { 'Front top': 'North', 'Front bottom': 'South', Back: 'Trap' }; Object.keys(store.defZones).forEach(k => { if (RN[store.defZones[k]]) store.defZones[k] = RN[store.defZones[k]]; }); }
   const save = () => {
@@ -98,7 +117,8 @@
   };
   // caches keep the most recently used entries, and shrink further if the browser's storage for swgoh.gg is full
   const putCache = (key, obj, field, max) => {
-    let ks = Object.keys(obj[field]).sort((a, b) => obj[field][b].t - obj[field][a].t);
+    const at = e => e.used || e.t; // last read (Insight entries) or written
+    let ks = Object.keys(obj[field]).sort((a, b) => at(obj[field][b]) - at(obj[field][a]));
     for (let keep = Math.min(max, ks.length); ; keep = Math.floor(keep / 2)) {
       ks.slice(keep).forEach(k => delete obj[field][k]);
       ks = ks.slice(0, keep);
@@ -106,7 +126,7 @@
     }
   };
   const csave = () => putCache(RKEY, cache, 'rounds', 300);
-  const gsave = () => putCache(GKEY, gstore, 'leads', 150);
+  const gsave = () => putCache(GKEY, gstore, 'leads', 300);
   let MY = store.myAlly || localStorage.getItem('gacScoutAlly') || localStorage.getItem('swgoh_gac_scout_ally') || '';
 
   // ---------- overlay ----------
@@ -439,21 +459,44 @@
   const sgAlt = sq => (S && S.metaSG ? Object.values(S.metaSG).filter(m => m.u.length === sq.length && m.u[0] !== sq[0] && sqKey(m.u) === sqKey(sq)).sort((a, b) => b.h - a.h) : []);
 
   let EVSTART = 0; // when the current GAC event started (from swgoh.gg's GAC config), 0 if unknown
+  // swgoh.gg's GAC config (the season and event running now), read once per scout
+  let CFG = null;
+  async function gacConfig() {
+    if (CFG) return CFG.data;
+    let data = null;
+    try { const r = await fetch('/api/v1/gac/config-data/', { credentials: 'include' }); if (r.ok) data = (await r.json()).data || null; } catch (e) {}
+    CFG = { data };
+    const ev = data && ((data.activeSeason && data.activeSeason.events) || []).find(e => e.id === data.activeEventId);
+    if (ev && evTime(ev.startTime)) EVSTART = evTime(ev.startTime);
+    return data;
+  }
+  const evTime = x => (x ? Date.parse(String(x).replace(' ', 'T')) || 0 : 0);
+  // the format of the GAC event running now ('3v3' or '5v5'), or null when no event is running or it can't be told.
+  // swgoh.gg's GAC history only lists an event once it's over, so in week 1 of a new season the opponent's last
+  // finished event is often the other format: the live event decides (3 Dec 2026, season 86 5v5 was scouted as 3v3).
+  function liveFormat(c, now = Date.now()) {
+    if (!c || !c.activeSeason || !c.activeEventId) return null;
+    const ev = (c.activeSeason.events || []).find(e => e.id === c.activeEventId);
+    if (!ev) return null;
+    const st = evTime(ev.startTime), en = evTime(ev.endTime);
+    if (!st || now < st || now > (en || st + 9 * DAY)) return null;
+    const sz = +(c.activeSeason.squadSize || ((c.seasons || []).find(x => x.id === c.activeSeason.id) || {}).squadSize || 0);
+    return sz === 5 ? '5v5' : sz === 3 ? '3v3' : null;
+  }
   // ---------- swgoh.gg GAC Insight: your league and division, exact squads (needs a swgoh.gg login) ----------
   async function insightInit(fmt, me) {
     try {
-      const r = await fetch('/api/v1/gac/config-data/', { credentials: 'include' });
-      if (!r.ok) return null;
-      const c = (await r.json()).data || {};
+      const c = await gacConfig();
+      if (!c) return null;
       const ev = ((c.activeSeason && c.activeSeason.events) || []).find(e => e.id === c.activeEventId);
-      EVSTART = ev && Date.parse(String(ev.startTime).replace(' ', 'T')) || 0;
+      EVSTART = ev && evTime(ev.startTime) || 0;
       const sz = fmt === '5v5' ? 5 : 3;
       const ids = c.latestBattleSeasonIdsBySquadSize || {};
       const season = ids[sz] || ids[String(sz)] || ((c.seasons || []).find(x => x.squadSize === sz) || {}).id;
       const league = String(me.league || '').toUpperCase();
       if (!season || !/^[A-Z]{3,12}$/.test(league) || !/^[A-Z0-9_]+$/.test(season)) return null;
       const dn = me.division | 0;
-      return { season, league, sz, dn, div: dn >= 1 && dn <= 5 ? (6 - dn) * 5 : 0, ok: true };
+      return { season, league, sz, dn, div: dn >= 1 && dn <= 5 ? (6 - dn) * 5 : 0, ok: true, gap: INS_GAP, next: 0, until: 0, waited: 0, throttled: 0, hits: 0 };
     } catch (e) { return null; }
   }
   // battles against one exact defence squad, split by datacrons: the defender's datacron strength is fixed (dBand),
@@ -464,7 +507,7 @@
   async function insightSquad(I, squad, dBand, aKeys, oq = '') {
     const key = 'ins4|' + I.season + '|' + I.league + '|' + I.div + '|' + ldKey(squad) + '|' + dBand + '|' + aKeys.join(',') + '|' + oq;
     const c = gstore.leads[key];
-    if (c && Date.now() - c.t < DAY) return c.v;
+    if (c && Date.now() - c.t < DAY) { c.used = Date.now(); return c.v; }
     const tries = [[dBand, oq]];
     if (dBand != null) tries.push([null, oq]);
     if (oq) tries.push([null, '']);
@@ -495,13 +538,12 @@
   async function insightBuckets(I, squad, dBand, aKeys, oq = '') {
     const res = {};
     let scope = 'div';
-    for (const k of aKeys) res[k] = await insightRows(I, squad, DQ(dBand) + oq + AQ[k], I.div);
-    if (!I.ok) return null;
+    // a read that failed (throttled, no connection) makes the whole result null, so a part-read squad is never cached
+    for (const k of aKeys) { res[k] = await insightRows(I, squad, DQ(dBand) + oq + AQ[k], I.div); if (res[k] == null) return null; }
     const tot = o => Object.values(o).reduce((a, r) => a + (r ? r.reduce((x, y) => x + y[0], 0) : 0), 0);
     if (I.div && tot(res) < 150) {
       const wide = {};
-      for (const k of aKeys) wide[k] = await insightRows(I, squad, DQ(dBand) + oq + AQ[k], 0);
-      if (!I.ok) return null;
+      for (const k of aKeys) { wide[k] = await insightRows(I, squad, DQ(dBand) + oq + AQ[k], 0); if (wide[k] == null) return null; }
       if (tot(wide) > tot(res)) { Object.assign(res, wide); scope = 'league'; }
     }
     const all = Object.values(res).flatMap(r => r || []);
@@ -509,25 +551,40 @@
     const b = {}; aKeys.forEach(k => (b[k] = res[k] || []));
     return { scope, b, n, h: n ? 1 - w / n : null, dBand };
   }
+  // Insight reads are paced: one starts at most every I.gap ms (both workers share the slot), and none start while
+  // swgoh.gg has asked to wait (I.until)
+  const INS_GAP = 250, INS_WAIT = 120000;
+  async function insPace(I) {
+    const t = Math.max(Date.now(), I.next || 0, I.until || 0);
+    I.next = t + I.gap;
+    if (t > Date.now()) await sleep(t - Date.now());
+  }
   async function insightRows(I, squad, extra, div) {
     const base = `/api/v1/gac/battle/battles/?g=1&show_cleanups=false&squad_size=${I.sz}&season_id=${I.season}&league=${I.league}&d_lead=${squad[0]}` + (squad.length > 1 ? `&d_member=${squad.slice(1).join(',')}` : '') + extra;
+    // null = the read failed (throttled, no connection); {} = swgoh.gg has nothing for it (a real "no battles")
     const one = async url => {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 6; i++) {
+        if (!I.ok) return null;
+        await insPace(I);
         if (!I.ok) return null;
         try {
           const r = await fetch(url, { credentials: 'include' });
-          if (r.ok) { I.throttled = 0; return (await r.json()).data || null; }
+          if (r.ok) { I.throttled = 0; I.gap = Math.max(INS_GAP, I.gap * 0.85); return (await r.json()).data || {}; }
           if (r.status === 401 || r.status === 403) { I.ok = false; I.code = r.status; return null; }
-          // throttled: swgoh.gg limits how many Insight requests an account can make. Wait as asked and try again, but after
-          // several refusals in a row stop using Insight for this scout, so it never looks frozen
-          if (r.status === 429) {
-            I.throttled = (I.throttled || 0) + 1;
-            if (I.throttled >= 6) { I.ok = false; I.code = 429; return null; }
+          // throttled: swgoh.gg limits how many Insight requests an account can make. Every Insight read pauses (as long
+          // as swgoh.gg asks, else 2, 4, 8, 16 s), and the gap between reads doubles. Once the waiting passes 2 minutes
+          // for this scout, Insight stops; what was read is cached for a day, so pressing Scout again carries on from there.
+          if (r.status === 429 || r.status === 503) {
+            I.throttled = (I.throttled || 0) + 1; I.hits = (I.hits || 0) + 1;
+            I.gap = Math.min(4000, I.gap * 2);
             const ra = parseFloat(r.headers.get('retry-after'));
-            await sleep(Math.min(ra > 0 ? ra * 1000 : 2000, 5000) + 500 * I.throttled);
+            const wait = Math.min(ra > 0 ? ra * 1000 : 2000 * 2 ** Math.min(I.throttled - 1, 3), 30000);
+            if (I.throttled > 8 || I.waited + wait > INS_WAIT) { I.ok = false; I.code = 429; return null; }
+            I.waited += wait; I.until = Math.max(I.until, Date.now() + wait);
+            if (I.onWait) I.onWait(Math.round(wait / 1000));
             continue;
           }
-          if (r.status === 400 || r.status === 404) return null;
+          if (r.status === 400 || r.status === 404) return {};
         } catch (e) {}
         await sleep(1200 * (i + 1));
       }
@@ -535,9 +592,9 @@
     };
     const want = sqKey(squad);
     const pick = d => (d && Array.isArray(d.battles) ? d.battles.filter(b => sqKey([b.defenseLeadId, ...(b.defenseMemberIds || [])]) === want) : []);
-    const rows = pick(await one(base + (div ? `&division=${div}` : '')));
-    if (!I.ok) return null;
-    return rows.filter(b => b.count > 0 && Number.isFinite(+b.percentage) && b.percentage !== null && +b.percentage >= 0 && +b.percentage <= 1).sort((a, b) => b.count - a.count).slice(0, 60)
+    const d = await one(base + (div ? `&division=${div}` : ''));
+    if (d == null) return null;
+    return pick(d).filter(b => b.count > 0 && Number.isFinite(+b.percentage) && b.percentage !== null && +b.percentage >= 0 && +b.percentage <= 1).sort((a, b) => b.count - a.count).slice(0, 60)
       .map(b => [b.count | 0, +b.percentage, +b.avgBannersWinsOnly || 0, [b.attackLeadId, ...(b.attackMemberIds || [])]])
       .filter(r => r[3].every(x => /^[A-Z0-9_]{2,40}$/.test(String(x))));
   }
@@ -549,6 +606,20 @@
     if (cnt(own) >= min) return { rows: own, split: true };
     return { rows: Object.values(v.b).flatMap(pickRows), split: false };
   };
+  // export only: the squads still missing Insight numbers this scout
+  const insMissList = () => {
+    const by = { cand: new Map(), ctr: new Map() };
+    Object.values((S && S.insMiss) || {}).forEach(m => by[m.kind] && by[m.kind].set(ldKey(m.sq), m.sq));
+    const mine = new Set(myDefSquads().map(ldKey));
+    const L = (m, f) => [...m.entries()].filter(([k]) => f(k)).map(([, sq]) => sq);
+    return { defence: L(by.cand, k => mine.has(k)), candidates: L(by.cand, k => !mine.has(k)), counters: L(by.ctr, () => true) };
+  };
+  function insMissingW() {
+    if (!S || !S.INS) return [];
+    const m = insMissList(), nmL = l => l.map(sq => esc(sq.map(nm).join(' / '))).join('; ');
+    const parts = [m.defence.length && `your defence: ${nmL(m.defence)}`, m.candidates.length && `defence options: ${nmL(m.candidates)}`, m.counters.length && `counters for their: ${nmL(m.counters)}`].filter(Boolean);
+    return parts.length ? [`Still missing GAC Insight (swgoh.gg throttled or failed the reads, so these use HotUtils or swgoh.gg's all-league pages): ${parts.join(' · ')}. Press Scout again later to fill them in; everything already read is kept for a day.`] : [];
+  }
   const insLabel = scope => (S && S.INS ? (scope === 'div' && S.INS.dn ? `swgoh.gg ${nice(S.INS.league)} Div ${S.INS.dn}` : `swgoh.gg ${nice(S.INS.league)}`) : 'swgoh.gg');
 
   // ---------- swgoh.gg GAC counters page ----------
@@ -1157,12 +1228,15 @@
         return status(!opp ? `Couldn't find a player with ally code ${fmtAlly(oppAlly)} on swgoh.gg. Check the code. A player who has never been synced to swgoh.gg can't be scouted.`
           : `Couldn't find your ally code (${fmtAlly(myAlly)}) on swgoh.gg. Check it in the "Your ally code" box.`, true);
       }
-      const wantFmt = $('#fmt').value || undefined;
+      // Format: what's picked at the top, else the GAC event running now, else (no event running) their last finished event
+      CFG = null;
+      const cfg = await gacConfig(), pickFmt = $('#fmt').value || undefined, live = pickFmt ? null : liveFormat(cfg);
+      const wantFmt = pickFmt || live || undefined;
       const oppHist = await loadHistory(oppAlly, wantFmt);
       if (oppHist.failed) return status(blockedMsg(`${esc(opp.name)}'s GAC history`), true);
       const myHist = await loadHistory(myAlly, oppHist.fmt);
-      S = { me, opp, myHist, oppHist, G: {}, HU: null, INS: null, metaSG: {}, filter: 'own', rank: store.rank || 'odds', keepGL: store.keepGL !== false, autoFmt: !wantFmt };
-      const md = store.myDefence || {};
+      S = { me, opp, myHist, oppHist, G: {}, HU: null, INS: null, metaSG: {}, filter: 'own', rank: store.rank || 'odds', keepGL: store.keepGL !== false, autoFmt: !wantFmt, liveFmt: !!live };
+      const md = myDefStore(oppHist.fmt) || {};
       S.defSq = Array.isArray(md.squads) ? md.squads.map(q => [...q]) : chunk(md.ids || []);
       syncLocked();
       analyse(S);
@@ -1198,7 +1272,10 @@
         [...S.defs.filter(d => d.likely >= 0.1 || d.recent).slice(0, 18), ...S.unseen.slice(0, 6)].filter(d => !d.ships).forEach(d => (theirs[ldKey(d.squad)] = d));
         // their defences are assumed to have every GAC omicron their units can take (worst case for you)
         const fmt = oppHist.fmt;
-        const jobs = Object.values(theirs).map(d => { const om = gacOmis(d.squad, fmt); return { kind: 'ctr', sq: d.squad, band: S.oppDcDef[d.lead] ? S.oppDcDef[d.lead].band : 0, keys: ['none', 'low', 'high'], oq: OQ(om), om }; });
+        // most likely first (ticked as seen in game, then by likely), so if swgoh.gg throttles, the ones that matter are read
+        const seenL = seenSet();
+        const ctrJobs = Object.values(theirs).sort((a, b) => seenL.has(b.lead) - seenL.has(a.lead) || (b.likely || 0) - (a.likely || 0))
+          .map(d => { const om = gacOmis(d.squad, fmt); return { kind: 'ctr', sq: d.squad, band: S.oppDcDef[d.lead] ? S.oppDcDef[d.lead].band : 0, keys: ['none', 'low', 'high'], oq: OQ(om), om }; });
         // your defence options: with the best datacron you have free for them, and without one in case it's needed elsewhere;
         // with the GAC omicrons you actually have, and minus battles where the defender had one you're missing
         const candJobs = c => {
@@ -1213,16 +1290,25 @@
           if (x) add(0, 'no');
           return out;
         };
-        // skip squads the Suggested defence can't use anyway: ships, anything already on your defence, and GL teams while they're kept for attack
-        defenceCandidates(S).filter(c => !c.squad.some(u => SHIP[u] || S.locked.has(u)) && !(S.keepGL && c.hasGL)).slice(0, 24).forEach(c => jobs.push(...candJobs(c)));
-        // the squads already on your defence, each with the best datacron that fits it (reserved for it or not)
-        myDefSquads().forEach(sq => {
+        // Order, so a throttled scout still has the numbers that matter: 1. the squads already on your defence (each with the
+        // best datacron that fits it), 2. the suggested-defence candidates and the counters for their likely defences, taken
+        // in turn, best first
+        const jobs = myDefSquads().map(sq => {
           const x = S.myDefDc[ldKey(sq)] || null, have = gacOmis(sq, fmt, me);
-          jobs.push({ kind: 'cand', sq, band: x ? x.band : 0, keys: ['none', 'has'], which: 'dc', oq: OQ(have), have, lack: [] });
+          return { kind: 'cand', sq, band: x ? x.band : 0, keys: ['none', 'has'], which: 'dc', oq: OQ(have), have, lack: [] };
         });
+        // skip squads the Suggested defence can't use anyway: ships, anything already on your defence, and GL teams while they're kept for attack
+        const candG = defenceCandidates(S).filter(c => !c.squad.some(u => SHIP[u] || S.locked.has(u)) && !(S.keepGL && c.hasGL)).slice(0, 24).map(candJobs);
+        for (let i = 0; i < Math.max(candG.length, ctrJobs.length); i++) { if (candG[i]) jobs.push(...candG[i]); if (ctrJobs[i]) jobs.push(ctrJobs[i]); }
         let k = 0, total = jobs.length;
-        const runJobs = js => pool(js, 2, async j => { const v = await insightSquad(I, j.sq, j.band, j.keys, j.oq); status(`Reading swgoh.gg GAC Insight for ${nice(I.league)}${I.div ? ' Division ' + I.dn : ''}, split by datacron and omicron: ${++k}/${total}…`); return v; });
+        const insMsg = () => `Reading swgoh.gg GAC Insight for ${nice(I.league)}${I.div ? ' Division ' + I.dn : ''}, split by datacron and omicron: ${k}/${total}…`;
+        I.onWait = sec => status(`${insMsg()} swgoh.gg asked to slow down: waiting ${sec}s, then carrying on.`);
+        const runJobs = js => pool(js, 2, async j => { const v = await insightSquad(I, j.sq, j.band, j.keys, j.oq); ++k; status(insMsg()); return v; });
+        // squads whose Insight read didn't finish (throttled or failed): listed in the export, read again on the next scout
+        S.insMiss = {};
+        const noteMiss = (js, got) => js.forEach((j, i) => { if (/Lack$/.test(j.which || '')) return; const mk = j.kind + '|' + ldKey(j.sq) + '|' + (j.which || ''); if (got[i]) delete S.insMiss[mk]; else S.insMiss[mk] = { kind: j.kind, sq: j.sq }; });
         const takeJobs = (js, got) => {
+          noteMiss(js, got);
           js.forEach((j, i) => {
             const key = ldKey(j.sq);
             // a checked squad with no Insight battles still gets an (empty) entry, so it isn't reported as unchecked
@@ -1242,6 +1328,8 @@
           });
         };
         const got = await runJobs(jobs);
+        noteMiss(jobs, got);
+        gsave();
         if (got.some(Boolean)) {
           S.INS = { league: I.league, dn: I.dn, ctr: {}, cand: {} };
           takeJobs(jobs, got);
@@ -1286,6 +1374,7 @@
   const huUrl = () => `https://players.hotutils.com/api/gac/squad-meta?mode=${S.oppHist.fmt}&side=defense&battleType=character&league=${leagueName()}&division=ALL&hideExpired=1`;
   // the daily copy published on this site by .github/workflows/hotutils.yml (a script, because swgoh.gg pages may load
   // scripts from this site but can't read data from HotUtils directly)
+  const HU_MAXAGE = 45 * DAY;
   const HUDATA = 'https://seanvintin-wwws.github.io/tb_empire/data/hotutils/';
   async function loadHotUtilsAuto(fmt, league) {
     if (TEST || !LEAGUES.includes(league)) return null;
@@ -1296,8 +1385,13 @@
       el.onload = el.onerror = () => { clearTimeout(t); res(); };
       document.head.appendChild(el);
     });
-    const d = W[k];
-    if (!d || d.mode !== fmt || !Array.isArray(d.rows) || !(Date.now() - Date.parse(d.asOf) < 4 * DAY)) return null;
+    return huCopy(W[k], fmt, league);
+  }
+  function huCopy(d, fmt, league, now = Date.now()) {
+    // HotUtils keeps serving the last season of a format until it has numbers for the new one, so its figures can be weeks
+    // old in week 1 of a season (3 Dec 2026: 5v5 still season 84, dated 27 Nov) and the daily copy doesn't change. Up to
+    // 45 days old (the last season of that format) is used; the export says how old it is and which season.
+    if (!d || d.mode !== fmt || !Array.isArray(d.rows) || !(now - Date.parse(d.asOf) < HU_MAXAGE)) return null;
     const rows = d.rows.filter(r => Array.isArray(r) && Number.isFinite(r[0]) && r[0] >= 100 && Number.isFinite(r[1]) && r[1] >= 0 && r[1] <= 1 && Array.isArray(r[3]) && r[3].length && r[3].every(x => /^[A-Z0-9_]{2,40}$/.test(String(x))));
     return rows.length ? { league, season: d.season | 0, ctr: {}, mine: {}, meta: metaMap(rows), auto: true, asOf: d.asOf } : null;
   }
@@ -1445,8 +1539,8 @@
       app: 'gac-scout-plus', version: VERSION, generated: new Date().toISOString(), format: S.oppHist.fmt,
       me: { ally: S.me.ally, name: S.me.name, gp: S.me.gp, league: S.me.league, division: S.me.division },
       opp: { ally: S.opp.ally, name: S.opp.name, gp: S.opp.gp, guild: S.opp.guild, league: S.opp.league, division: S.opp.division },
-      insight: S.INS ? { league: S.INS.league, division: S.INS.dn || null } : null, hotutils: S.HU ? { league: S.HU.league, season: S.HU.season, loaded: S.HU.auto ? 'automatically (daily copy)' : 'pasted', asOf: S.HU.asOf || null } : null,
-      settings: { rank: S.rank, keepGL: S.keepGL, defenceSaved: store.myDefence && store.myDefence.saved || null, eventStart: EVSTART ? new Date(EVSTART).toISOString() : null },
+      insight: S.INS ? { league: S.INS.league, division: S.INS.dn || null, stillMissing: (m => ({ yourDefence: m.defence, defenceOptions: m.candidates, countersForTheirDefences: m.counters }))(insMissList()) } : null, hotutils: S.HU ? { league: S.HU.league, season: S.HU.season, loaded: S.HU.auto ? 'automatically (daily copy)' : 'pasted', asOf: S.HU.asOf || null } : null,
+      settings: { rank: S.rank, keepGL: S.keepGL, defenceSaved: (myDefStore() || {}).saved || null, eventStart: EVSTART ? new Date(EVSTART).toISOString() : null },
       myDefence: ids(S.locked), myFleet: ids(S.fleet), theirDefenceTickedInGame: [...seenSet()],
       planSearch: S.planSearch ? { result: S.planSearch.complete ? 'best plan among the counters tried' : 'search limit reached: best plan found so far', nodes: S.planSearch.nodes, countersTriedPerDefence: S.planSearch.countersTried } : null,
       attackPlan: (S.plan || []).map(p => ({ their: p.d.squad, likely: p.d.likely, setShare: p.d.share, setLastRound: !!p.d.lastRound, attackUse: p.d.attackUse != null ? +p.d.attackUse.toFixed(2) : null, held: p.d.held, attacks: p.d.n, zone: zoneTxt(p.d), counter: p.pick ? p.pick.squad : null, datacron: p.dcX ? dcNo(p.dcX.dc) + ' ' + T0(dcTxt(p.dcX, '')) : null, est: p.est ?? null, clash: p.clash ? p.clash.squad : null })),
@@ -1532,7 +1626,7 @@
   function headH() {
     return `<div class="vs"><div><b>${esc(S.me.name)}</b><small>${gpTxt(S.me.gp)} GP</small></div><div class="v">vs</div><div><b>${esc(S.opp.name)}</b><small>${gpTxt(S.opp.gp)} GP${S.opp.guild ? ' · ' + esc(S.opp.guild) : ''}</small></div></div>
       <p class="sub">${S.oppHist.battles.length} battles from ${S.oppHist.rounds.length} of their ${S.oppHist.fmt} rounds (seasons ${(S.oppHist.seasons || []).join(', ') || '–'}), plus ${S.myBattles} of your own attacks, blended with swgoh.gg's GAC counters page. <a href="${HOWURL}" target="_blank" rel="noopener">How it works</a></p>
-      ${S.autoFmt ? `<p class="sub">Format: ${S.oppHist.fmt}, from their latest finished event. swgoh.gg only lists an event once it's over, so in the first week of a new season pick the format yourself at the top.</p>` : ''}
+      ${S.liveFmt ? `<p class="sub">Format: ${S.oppHist.fmt}, the GAC event running now.</p>` : S.autoFmt ? `<p class="sub">Format: ${S.oppHist.fmt}, from their latest finished event (no event is running now, or swgoh.gg didn't say which). Pick the format yourself at the top if that's wrong.</p>` : ''}
       ${S.note ? `<p class="warn">${S.note}</p>` : ''}${S.insWarn ? `<p class="warn">${S.insWarn}</p>` : ''}
       ${S.INS ? `<p class="sub"><b class="me">Using swgoh.gg GAC Insight for ${nice(S.INS.league)}${S.INS.dn ? ' Division ' + S.INS.dn : ''}</b> (this season, exact squads) for counters and defence holds. Squads with too few battles in your division use your whole league.</p>
         <p class="sub"><b class="me">Datacrons counted:</b> ${(S.me.dcs || []).filter(dcLive).length} of yours and ${(S.opp.dcs || []).filter(dcLive).length} of ${esc(S.opp.name)}'s (live sets). Where there are enough battles, numbers come from battles where each side had a datacron of the strength you or they can put on that team; thin samples use all datacron strengths, and the line says so.${S.myDcRes && S.myDcRes.size ? ` ${S.myDcRes.size} of yours are on your defence.` : ''}</p>` : S.insNote ? `<p class="sub">${S.insNote}</p>` : ''}
@@ -1544,7 +1638,7 @@
 
   function persistAndReplan(tab = 'plan') {
     syncLocked();
-    store.myDefence = { ids: [...S.locked], squads: S.defSq, saved: new Date().toISOString() };
+    (store.myDefenceByFmt = store.myDefenceByFmt || {})[S.oppHist.fmt] = { ids: [...S.locked], squads: S.defSq, saved: new Date().toISOString() };
     S.defCands = defenceCandidates(S); // squads on your defence changed: rebuild which candidates are on it
     store.rank = S.rank; store.keepGL = S.keepGL; save();
     plan(S); show(tab);
@@ -1711,7 +1805,7 @@
   function staleDefence() {
     const size = sqSize(), maxSq = size === 5 ? 12 : 16;
     const chars = [...S.locked].filter(id => S.me.units[id] && !S.me.units[id].ship).length;
-    const savedT = store.myDefence && store.myDefence.saved ? Date.parse(store.myDefence.saved) : 0;
+    const savedT = (myDefStore() || {}).saved ? Date.parse(myDefStore().saved) : 0;
     const out = [];
     if (chars > maxSq * size) out.push(`It has ${chars} characters, about ${Math.round(chars / size)} squads of ${size}: more than a GAC defence holds.`);
     if (S.locked.size && EVSTART && savedT && savedT < EVSTART) out.push('It was last changed before this GAC event started.');
@@ -1721,7 +1815,7 @@
     const isLead = u => !!(S.myDefByLead[u.id] || (CAP[u.id] && S.myFleetByCap[u.id]));
     const placed = u => S.locked.has(u.id) || S.fleet.has(u.id);
     const mine = Object.values(S.me.units).sort((a, b) => placed(a) - placed(b) || isLead(b) - isLead(a) || b.power - a.power);
-    const saved = store.myDefence && store.myDefence.saved && S.locked.size ? ` Last changed ${esc(when(store.myDefence.saved))}.` : '';
+    const saved = (myDefStore() || {}).saved && S.locked.size ? ` Last changed ${esc(when(myDefStore().saved))}.` : '';
     const chip = (id, attr) => `<button class="u lk" ${attr}="${esc(id)}" title="Remove">${IMG[id] ? `<img src="${esc(IMG[id])}" alt="">` : ''}<span>${esc(nm(id))}</span><i class="me">${lv(S.me.units[id])}</i> ✕</button>`;
     const any = S.locked.size || S.fleet.size;
     const size = sqSize();
@@ -1733,7 +1827,7 @@
     const nSq = myDefSquads().length;
     const open = S.defOpen ?? (!S.locked.size || stale.length > 0);
     return `<h2>Your defence</h2>${staleH}${part.length ? `<p class="warn">⚠ ${part.map(q => esc(q.map(nm).join(' / '))).join('; ')}: not a full squad of ${size}, so not counted as a defence team (no datacron, not in the brief). Add a unit to it, or remove it.</p>` : ''}<details id="defbox"${open ? ' open' : ''}><summary><b>${S.locked.size ? `${nSq} squad${nSq === 1 ? '' : 's'} (${chars} characters)` : 'Nothing set yet'}</b> · fleet: ${[...S.fleet].filter(id => CAP[id]).map(nm).map(esc).join(', ') || 'none'} <span class="sub">(tap to ${open ? 'hide' : 'show and edit'})</span></summary><p class="sub"><b>Fill from my last round</b> loads your defence from your most recent round on swgoh.gg where most of it was attacked (squads, zones and fleet); then tap ✕ on anything you've changed. Or pick a leader and the team you usually set with it is added. Tap ✕ on any unit to correct it, or add single units. The attack plan won't use them.</p>
-      <p class="sub">Saved in this browser (one list, not per opponent), so it carries over to rounds 2 and 3. Use <b>Save to file</b> to move it to another device, and <b>Clear all</b> when a new GAC event starts.${saved}</p>
+      <p class="sub">Saved in this browser (one list per format, not per opponent), so it carries over to rounds 2 and 3. Use <b>Save to file</b> to move it to another device, and <b>Clear all</b> when a new GAC event starts.${saved}</p>
       <div class="picker"><input id="addu" list="myunits" placeholder="Add a unit or ship…" autocomplete="off"><datalist id="myunits">${mine.map(u => `<option value="${esc(nm(u.id))}">${lv(u)}${placed(u) ? ' · already on your defence' : u.ship ? (CAP[u.id] ? ' · adds your usual fleet' : ' · ship') : S.myDefByLead[u.id] ? ' · adds your usual team' : ''}</option>`).join('')}</datalist>
       <button class="chip" data-act="filllast" title="Replace this list with your defence from your most recent round on swgoh.gg where most of it was recorded">Fill from my last round</button>${any ? '<button class="chip" data-act="export">Save to file</button>' : ''}<button class="chip" data-act="import">Load from file</button><input type="file" id="impfile" accept=".json,application/json" hidden>${S.locked.size || store.myFleet ? '<button class="chip" data-act="clear">Clear all</button>' : ''}</div>
       ${chunks.length ? `<p class="sub">Set each squad's zone so the Decision brief knows where it is (otherwise it guesses from the last round it was attacked).</p><div class="dgrid">${chunks.map(c => { const k = ldKey(c), z = (store.defZones || {})[k] || ''; return `<div class="dsq">${c.map(id => chip(id, 'data-unlock')).join('')}${c.length === size ? `<select data-zone="${esc(k)}"><option value="">Zone…</option>${ZONES3.map(x => `<option${x === z ? ' selected' : ''}>${x}</option>`).join('')}</select>` : ''}</div>`; }).join('')}</div>` : '<p class="sub">No squads added yet.</p>'}
@@ -1976,9 +2070,13 @@
     (R.dropped || []).forEach(x => W.push(`Swap not suggested: ${esc(x.in.squad.map(nm).join(' / '))} for ${esc(x.out.squad.map(nm).join(' / '))} scored higher but lowers the expected holds against ${esc(opp)}'s attackers (${x.cur.toFixed(1)} → ${x.with.toFixed(1)}).`));
     if (S.unseen.length) W.push(`${S.unseen.length} strong teams in ${esc(opp)}'s roster have never been seen on their defence (${S.unseen.slice(0, 4).map(d => esc(nm(d.lead))).join(', ')}${S.unseen.length > 4 ? '…' : ''}). Check the Their defences tab.`);
     if (!S.HU) W.push('No HotUtils data (the daily copy couldn\'t be loaded and none was pasted), so its column is empty.');
-    else if (S.HU.auto && Date.now() - Date.parse(S.HU.asOf) > 2 * DAY) W.push(`The HotUtils data is ${Math.round((Date.now() - Date.parse(S.HU.asOf)) / DAY)} days old.`);
+    else if (S.HU.auto && SG.season && S.HU.season && S.HU.season < SG.season) W.push(`The HotUtils data is from season ${S.HU.season} (dated ${esc(new Date(S.HU.asOf).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}): HotUtils hasn't published season ${SG.season} ${S.oppHist.fmt} numbers yet.`);
+    else if (S.HU.auto && Date.now() - Date.parse(S.HU.asOf) > 2 * DAY) W.push(`The HotUtils data is ${Math.round((Date.now() - Date.parse(S.HU.asOf)) / DAY)} days old (season ${S.HU.season}).`);
     else if (!S.HU.auto && gstore.hu && Date.now() - gstore.hu.t > 2 * DAY) W.push(`The HotUtils data was pasted ${Math.round((Date.now() - gstore.hu.t) / DAY)} days ago.`);
     if (!S.INS) W.push('GAC Insight wasn\'t available, so there are no division figures and datacrons aren\'t split out.');
+    insMissingW().forEach(w => W.push(w));
+    const oF = S.oppHist.fmt === '5v5' ? '3v3' : '5v5', oth = myDefStore(oF);
+    if (!S.locked.size && oth && Array.isArray(oth.squads) && oth.squads.length) W.push(`No ${S.oppHist.fmt} defence saved yet. The saved defence is kept per format: the ${oF} list (${oth.squads.length} squads) is only used in ${oF} scouts, so it blocks nothing here.`);
     W.push('Mods, speed and zone feats are not in the win % (a much faster opposing team is flagged with ⚡).');
     W.push('swgoh.gg only records defences that were attacked, so slot counts and their usual defences are minimums.');
     if (EXPORTING) h += `<h3>6. Warnings and gaps</h3><ul>${W.map(w => `<li>${w}</li>`).join('')}</ul>`;
@@ -2269,6 +2367,7 @@
     Object.assign(TEST, {
       VERSION, store, gstore, SHIP, CAP, ALIGN, CATS, OMI, IMG,
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
+      liveFormat, splitDefByFmt, myDefStore, huCopy, insightSquad, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
       ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, defenceCandidates, plan, defReview, packageSim, lastRoundDefence, staleDefence,
       speedH, seenSet, setSeen, applySwap, effS, insEff, viewBrief, viewRoster, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });

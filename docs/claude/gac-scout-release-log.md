@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.8.3** (PR #31, 21 Nov 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.9.0** (3 Dec 2026).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,12 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.9.0 — 3 Dec 2026 (Season 86, 5v5, week 1; scout of 637948533 showed three problems).**
+  - Format Auto now follows the GAC event running now (swgoh.gg `/api/v1/gac/config-data/`: active event start/end, season squad size); falls back to their last finished event only when no event is running. It had picked 3v3 in a live 5v5 event.
+  - Saved defence is per format (`store.myDefenceByFmt['3v3'|'5v5']`). The old single list is split on load: squads of 3 → 3v3, of 5 → 5v5, part squads go with the majority. A 3v3 list no longer blocks units in a 5v5 scout; the export says when the other format's list is set aside.
+  - HotUtils 5v5 "couldn't be loaded": HotUtils still serves season 84 5v5 (dated 27 Nov), so the daily copy never changed and Scout+'s 4-day limit refused it. Limit now 45 days; export warns "from season 84 … hasn't published season 86 yet" when the swgoh.gg squads page is on a newer season.
+  - Insight throttling: reads paced (250 ms gap, both workers share it), on 429/503 every read pauses (Retry-After, else 2/4/8/16 s) and the gap doubles; Insight stops after 2 min total waiting or 9 throttles in a row. A squad whose reads didn't finish is never cached (was cached as "no battles"). Order: your saved defence, then suggested-defence candidates and counters for their likely defences in turn (seen in game, then likely). Day cache kept (now 300 entries, ordered by last use), so a rescout resumes. Export "Warnings and gaps" and `insight.stillMissing` list the squads still missing Insight.
+  - Not live-tested on swgoh.gg from the Claude session (swgoh.gg's bot check blocks the cloud browser); unit tests cover each fix.
 - **v3.8.2–3.8.3 — PR #31 (branch `planner`), merged 21 Nov.** Attack planner picks counters for all their likely defences together (branch and bound, greedy start). 3.8.3: tries 7 counters for defences with likely ≥ 0.5 or ticked, 4 for the rest; export has `planSearch` (finished or limit reached, nodes, counters tried). Live on Pyxroy: finished in 208k nodes; Baylan → SLKR 98%, Ahsoka → Sith Eternal Emperor 82% (unit ID SITHPALPATINE), Hondo → GL Leia 98%, Lord Vader → Cere 76%. Perplexity review: kept wider search and search status; skipped banners-by-default (option exists), reserves/retries, locks/plan diff/filters, ILP.
 - **v3.8.1 — PR #30 (branch `scout-likely`), merged.** "Likely next round" = one logistic model fitted on 45 Kyber players' 3v3 histories (1,419 rounds), leave-one-player-out tested; study in `tools/gac-scout/likely-study/` (RESULTS.md). Kept: recency-weighted share, recent attack use (−), HotUtils popularity (+), last round × new season (−), plus a calibration table. Dropped as no gain: last-round flag, board steadiness, datacron last time, meta hold %. Held out: Brier 0.060 vs 0.196; top-15 recall 98% vs 88%. Copilot and Perplexity both said don't tune per opponent. Sean: only add what's actually useful. Navigating the study tab lost the collected data; re-run `collect.js` to redo the study.
 - **v3.7.9 — PR #29, merged 21 Nov.** Roster compare has a **Relic 10** row above Relic 9+.
