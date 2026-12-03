@@ -172,6 +172,12 @@ test('decision brief: short view, no expiry column, warnings only in the export'
   T.setExporting(true);
   const exp = T.viewBrief();
   assert.ok(exp.includes('Warnings and gaps'), 'but kept in the export');
+  assert.ok(exp.includes('Unverified') && exp.includes('wasn\'t ticked as matching the game'), 'unticked defence: review marked unverified in the export');
+  assert.ok(exp.includes('<h3>7. Track record</h3>') && !exp.includes('data-act="defok"'), 'track record in the export, no tick box');
+  assert.ok(full.includes('data-act="defok"') && !full.includes('Track record'), 'tick box on screen, track record export-only');
+  T.setDefConfirmed(true);
+  assert.ok(!T.viewBrief().includes('Unverified'), 'ticked: no unverified note');
+  T.setDefConfirmed(false);
   assert.ok(exp.includes('<h3>3. Final line-up</h3>') && exp.includes('<h3>4. Datacrons</h3>') && !exp.includes('data-fold'), 'export shows folded sections as plain headings');
   T.setExporting(false);
   T.store.briefShort = true;
@@ -555,4 +561,143 @@ test('roster compare: a level 9 "fits" only on a character or faction tier, neve
   assert.strictEqual(T.dcFitsTeam(S.me.dcs[1], team), true);
   assert.strictEqual(T.dcFitsTeam(S.me.dcs[2], team), true);
   assert.strictEqual(T.dcStats().me.fit9, 2);
+});
+
+// ---------- v3.11.0 ----------
+const dcOf = (id, lv, ab) => ({ id, s: 1, lv, f: false, ab });
+const fac = name => ({ i: 6, type: 3, id: '', name });
+const chr = id => ({ i: 9, type: 4, id, name: id });
+
+test('a defence that only uses the faction tier leaves the Lvl 9 with the Tarkin tier for the Tarkin team (Grand Magus #7/#18)', () => {
+  const T = load();
+  const S = mkS(T, { mine: ['SNOW', 'DTP', 'NIGHT', 'TARKIN', 'DCT', 'SCORCH'].map(id => unit(id)) });
+  ['SNOW', 'DTP', 'NIGHT', 'TARKIN', 'DCT', 'SCORCH'].forEach(u => (T.CATS[u] = new Set(['Empire'])));
+  const d7 = dcOf('d7', 9, [fac('Empire'), chr('TARKIN')]), d18 = dcOf('d18', 9, [fac('Empire'), chr('THRAWN')]);
+  S.me.dcs = [d7, d18];
+  setDefence(S, [['SNOW', 'DTP', 'NIGHT']]);
+  T.assignDcs(S);
+  assert.strictEqual(S.myDefDc[T.ldKey(['SNOW', 'DTP', 'NIGHT'])].dc.id, 'd18', 'the defence takes the one whose character tier fits none of your other characters');
+  const x = T.bestDc(S.me.dcs, ['TARKIN', 'DCT', 'SCORCH'], S.myDcRes);
+  assert.strictEqual(x.dc.id, 'd7');
+  assert.strictEqual(x.band, 9, 'Tarkin gets his character tier');
+  // a real character match still wins over the tie-break
+  assert.strictEqual(T.bestDc(S.me.dcs, ['TARKIN', 'DCT', 'SCORCH']).dc.id, 'd7');
+});
+
+test('datacrons go first to the defence squads Insight says they help most', () => {
+  const T = load();
+  const A = ['A1', 'A2', 'A3'], B = ['B1', 'B2', 'B3'];
+  const S = mkS(T, { mine: [...A, ...B].map(id => unit(id)) });
+  [...A, ...B].forEach(u => (T.CATS[u] = new Set(['Empire'])));
+  S.me.dcs = [dcOf('d1', 9, [fac('Empire')])];
+  setDefence(S, [A, B]);
+  const v = (n, h, dBand) => ({ n, h, scope: 'div', b: {}, dBand });
+  S.INS = { league: 'KYBER', dn: 3, ctr: {}, cand: { [T.ldKey(A)]: { dc: v(300, 0.30, 6), no: v(300, 0.28, 0) }, [T.ldKey(B)]: { dc: v(300, 0.40, 6), no: v(300, 0.20, 0) } } };
+  T.assignDcs(S);
+  assert.ok(S.myDefDc[T.ldKey(B)], 'B (+20 points with it) gets the datacron');
+  assert.ok(!S.myDefDc[T.ldKey(A)], 'A (+2 points) does not');
+  assert.strictEqual(+T.dcGain(B).gain.toFixed(2), 0.2);
+  // a "with" figure that fell back to all battles (no datacron split) is not a measured gain
+  S.INS.cand[T.ldKey(B)].dc.dBand = null;
+  assert.strictEqual(T.dcGain(B), null);
+});
+
+const DAY = 864e5;
+function histS(T) {
+  const ids = ['GM', 'MORGAN', 'NT', 'VEERS', 'DT', 'STC', 'REY', 'BEN', 'CAL'];
+  const S = mkS(T, { mine: ids.map(id => unit(id)) });
+  const ep = Date.parse('2026-11-10T00:00:00Z'), h = rn => `/p/111111111/gac-history/O${ep}/${rn}/`;
+  S.myHist.rounds = [1, 2, 3].map(rn => ({ h: h(rn), epoch: ep, rn, season: 85, foe: 'Foe ' + rn }));
+  S.myHist.battles = [
+    { r: h(3), side: 'DEF', def: ['GM', 'MORGAN', 'NT'], att: ['X'], win: true, date: '2026-11-15T10:00:00Z', ddc: null },
+    { r: h(3), side: 'DEF', def: ['REY', 'BEN', 'CAL'], att: ['Y'], win: false, date: '2026-11-15T11:00:00Z', ddc: { s: 1, t: 3 } },
+    { r: h(1), side: 'DEF', def: ['VEERS', 'DT', 'STC'], att: ['Z'], win: true, date: '2026-11-11T10:00:00Z', ddc: null },
+  ];
+  return { S, ep, h };
+}
+
+test('history check: a squad on your defence last round but missing from an older saved list is flagged; a newer list is not', () => {
+  const T = load();
+  const { S } = histS(T);
+  setDefence(S, [['VEERS', 'DT', 'STC'], ['REY', 'BEN', 'CAL']]);
+  T.store.myDefenceByFmt = { '3v3': { squads: S.defSq, saved: '2026-11-12T00:00:00Z' } };
+  let c = T.historyCheck();
+  assert.deepStrictEqual(plain(c.missing), [['GM', 'MORGAN', 'NT']], 'Great Mothers was on defence in round 3 but not in the list saved in round 1');
+  assert.strictEqual(c.round.foe, 'Foe 3');
+  T.store.myDefenceByFmt['3v3'].saved = '2026-11-20T00:00:00Z';
+  c = T.historyCheck();
+  assert.strictEqual(c.missing.length, 0, 'a list changed after the round ended is newer than the round: no note');
+});
+
+test('history check: a squad planned on a Lvl 9 that last ran a Lvl 3 gets a check note', () => {
+  const T = load();
+  const { S } = histS(T);
+  T.ALIGN.REY = 'Light Side';
+  S.me.dcs = [dcOf('d9', 9, [{ i: 3, type: 2, id: '', name: 'Light Side' }, chr('REY')])];
+  setDefence(S, [['REY', 'BEN', 'CAL']]);
+  T.store.myDefenceByFmt = { '3v3': { squads: S.defSq, saved: '2026-11-20T00:00:00Z' } };
+  T.assignDcs(S);
+  const c = T.historyCheck();
+  assert.strictEqual(c.dcLow.length, 1);
+  assert.strictEqual(c.dcLow[0].ran, 3);
+  assert.match(T.histCheckLines()[0], /ran a Lvl 3 datacron/);
+});
+
+test('the "defence matches the game" tick is per opponent and event', () => {
+  const T = load();
+  const S = mkS(T);
+  T.setEvStart(1000);
+  assert.strictEqual(T.defConfirmed(), false);
+  T.setDefConfirmed(true);
+  assert.strictEqual(T.defConfirmed(), true);
+  S.opp.ally = '333333333';
+  assert.strictEqual(T.defConfirmed(), false, 'a new opponent needs a new tick');
+  S.opp.ally = '222222222'; T.setEvStart(2000);
+  assert.strictEqual(T.defConfirmed(), false, 'a new event needs a new tick');
+});
+
+test('track record: predictions saved at the first scout are scored once the round is in your history', () => {
+  const T = load();
+  const { S, ep, h } = histS(T);
+  T.setEvStart(ep);
+  S.opp.name = 'Foe 3';
+  S.defs = [{ lead: 'THEIRA', squad: ['THEIRA'], likely: 0.9 }, { lead: 'THEIRB', squad: ['THEIRB'], likely: 0.2 }];
+  S.pkg = { cur: { rows: [{ c: { squad: ['GM', 'MORGAN', 'NT'] }, hold: 0.3 }, { c: { squad: ['REY', 'BEN', 'CAL'] }, hold: 0.6 }] } };
+  S.plan = [{ d: { lead: 'THEIRA', squad: ['THEIRA'] }, pick: { lead: 'VEERS', squad: ['VEERS', 'DT', 'STC'] }, est: 0.8 }];
+  T.logPredictions();
+  // a later scout after ticking what they set doesn't overwrite the first likely figures
+  S.defs[1].likely = 0.99; T.store.theirSeen = { [S.opp.ally]: { t: Date.now(), ev: ep, leads: ['THEIRB'] } };
+  T.logPredictions();
+  const e = Object.values(T.store.outLog)[0];
+  assert.deepStrictEqual(plain(e.likely), [['THEIRA', 0.9], ['THEIRB', 0.2]]);
+  S.myHist.battles.push({ r: h(3), side: 'ATT', def: ['THEIRA'], att: ['VEERS'], win: true, date: '2026-11-15T12:00:00Z' });
+  T.resolveOutcomes();
+  const t = T.trackRecord();
+  assert.strictEqual(t.rounds, 1);
+  assert.strictEqual(t.likely.n, 2);
+  assert.strictEqual(t.likely.actual, 0.5, 'THEIRA was set, THEIRB was never attacked so counts as not set');
+  assert.strictEqual(t.defenceBattles.n, 2, 'one battle each on GM (lost) and Rey (held)');
+  assert.strictEqual(t.defenceBattles.actual, 0.5);
+  assert.strictEqual(t.attackFirstTries.n, 1);
+  assert.strictEqual(t.attackFirstTries.actual, 1);
+});
+
+test('chance of a new team: share of their well-recorded rounds with a leader not seen before', () => {
+  const T = load();
+  const S = mkS(T);
+  const ep = Date.parse('2026-01-01T00:00:00Z');
+  // 14 rounds, newest first in swgoh.gg order; the same 3 teams, plus a brand-new leader in 3 of the last 10 rounds
+  const rounds = [], battles = [];
+  for (let i = 0; i < 14; i++) {
+    const h = `/p/222222222/gac-history/O${ep + i * 7 * DAY}/1/`;
+    rounds.push({ h, epoch: ep + i * 7 * DAY, rn: 1, season: 80 });
+    const leads = ['L1', 'L2', 'L3', ...([6, 9, 12].includes(i) ? ['NEW' + i] : [])];
+    leads.forEach(L => battles.push({ r: h, side: 'DEF', def: [L], att: ['X'], win: true }));
+  }
+  S.oppHist = { rounds: rounds.reverse(), battles, fmt: '3v3', seasons: [80] };
+  const v = T.novelty();
+  assert.strictEqual(v.rounds, 10);
+  assert.strictEqual(v.k, 3);
+  assert.ok(v.lo < 0.3 && v.hi > 0.3);
+  assert.match(T.noveltyLine(), /about 30%/);
 });

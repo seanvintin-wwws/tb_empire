@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.10.2';
+  const VERSION = '3.11.0';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -156,7 +156,7 @@
   nav button.on{background:#1b2440;color:#fff;border-bottom-color:#1b2440}
   main{padding:16px 20px 60px;max-width:none}h2{color:#8cc8ff;font-size:17px;margin:24px 0 8px}h3{color:#cfe3ff;font-size:14px;margin:14px 0 6px}
   .vs{display:flex;align-items:center;gap:16px}.vs b{display:block;font-size:18px}.vs small{color:#9aa6c0}.vs .v{color:#ffd166;font-weight:800}
-  .sub{color:#8f9ab5;font-size:12px;margin:4px 0}.sub a,a.lnk{color:#8cc8ff}.warn{color:#ffb86b}.hu{color:#8cc8ff}
+  .sub{color:#8f9ab5;font-size:12px;margin:4px 0}.sub a,a.lnk{color:#8cc8ff}.warn{color:#ffb86b}.hu{color:#8cc8ff}label.confirm{display:block;margin:6px 0 10px;font-size:13px;cursor:pointer}label.confirm input{margin-right:6px;vertical-align:-2px}
   table{border-collapse:collapse;width:100%;color:inherit;font:inherit}th,td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid #1e2742}th{color:#8cc8ff;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
   .sq{display:flex;flex-wrap:wrap;gap:4px}.u{display:inline-flex;align-items:center;gap:4px;background:#141b2e;border:1px solid #263050;border-radius:14px;padding:2px 8px 2px 2px;font-size:12px;max-width:230px}
   .u img{width:22px;height:22px;border-radius:50%}.u>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.u i{font-style:normal;font-weight:700;font-size:11px}
@@ -273,15 +273,26 @@
     }
     return { band, hit };
   }
-  // the strongest free datacron for a squad: highest working tier, then most matching abilities, then the lower level
+  // how many of the owner's other characters (not in this squad) a datacron's character tiers name: what it would be
+  // worth to another team. Used so a squad that only uses a faction or alignment tier leaves those to the team they fit.
+  function dcElsewhere(dc, squad, units) {
+    return units ? dc.ab.filter(t => t.type === 4 && !squad.includes(t.id) && units[t.id] && !units[t.id].ship).length : 0;
+  }
+  // the strongest free datacron for a squad: highest working tier, then (v3.11.0) the one whose character tier fits none
+  // of the owner's other characters, then most matching abilities, then the lower level. Before 3.11.0 a defence team
+  // that only used the Empire tier could take a Lvl 9 whose Grand Moff Tarkin tier the attack team with Tarkin needed
+  // (Grand Magus plan, 20 Nov 2026: #18 went to Tarkin / DCT / Scorch, #7 with the Tarkin tier sat spare).
   function bestDc(dcs, squad, used) {
+    const who = S && S.opp && dcs === S.opp.dcs ? S.opp : S && S.me;
+    const units = who && who.units;
     let best = null;
     for (const dc of dcs || []) {
       if (used && used.has(dc.id)) continue;
       if (!dcLive(dc) || squad.some(u => SHIP[u])) continue;
       const f = dcFit(dc, squad);
       if (!f.band) continue;
-      if (!best || f.band > best.band || (f.band === best.band && (f.hit.length > best.hit.length || (f.hit.length === best.hit.length && dc.lv < best.dc.lv)))) best = { dc, band: f.band, hit: f.hit };
+      const el = dcElsewhere(dc, squad, units);
+      if (!best || f.band > best.band || (f.band === best.band && (el < best.el || (el === best.el && (f.hit.length > best.hit.length || (f.hit.length === best.hit.length && dc.lv < best.dc.lv)))))) best = { dc, band: f.band, hit: f.hit, el };
     }
     return best;
   }
@@ -1062,6 +1073,13 @@
 
   // ---------- plans ----------
   // which datacrons are where: yours on your defence, and the best fit for each of their teams
+  // what a datacron measurably adds to a squad's hold in your division (Insight with it minus without it), or null
+  // when either figure is missing or under 50 battles
+  function dcGain(sq) {
+    const cd = S && S.INS && S.INS.cand && S.INS.cand[ldKey(sq)];
+    if (!cd || !cd.dc || !cd.no || cd.dc.n < 50 || cd.no.n < 50 || !cd.dc.dBand || cd.no.dBand !== 0 || cd.dc.scope !== cd.no.scope) return null;
+    return { gain: cd.dc.h - cd.no.h, with: cd.dc, without: cd.no };
+  }
   function assignDcs(S) {
     const { me, opp } = S;
     S.myDcRes = new Set();
@@ -1071,12 +1089,17 @@
     const taken = new Set(), sqs = myDefSquads();
     const named = sq => (me.dcs || []).filter(dc => dcLive(dc) && dc.ab.some(t => t.type === 4 && sq.includes(t.id))).length;
     const fits = sq => (me.dcs || []).filter(dc => dcLive(dc) && dcFit(dc, sq).band).length;
-    [...sqs].sort((a, b) => named(a) - named(b)).forEach(sq => {
+    // v3.11.0: squads a datacron measurably helps most (Insight hold with it minus without it) choose first; squads
+    // without both figures count as the middle of those that have them
+    const gains = {}; sqs.forEach(sq => { const g = dcGain(sq); if (g) gains[ldKey(sq)] = g.gain; });
+    const gv = Object.values(gains).sort((a, b) => a - b), mid = gv.length ? gv[Math.floor(gv.length / 2)] : 0;
+    const gainK = sq => (ldKey(sq) in gains ? gains[ldKey(sq)] : mid);
+    [...sqs].sort((a, b) => gainK(b) - gainK(a) || named(a) - named(b)).forEach(sq => {
       const own = (me.dcs || []).filter(dc => dcLive(dc) && !taken.has(dc.id) && dc.ab.some(t => t.type === 4 && sq.includes(t.id)));
       const x = own.length ? bestDc(own, sq) : null;
       if (x) { S.myDefDc[ldKey(sq)] = x; taken.add(x.dc.id); }
     });
-    sqs.filter(sq => !S.myDefDc[ldKey(sq)]).sort((a, b) => fits(a) - fits(b) || (bestDc(me.dcs, b, taken) || { band: 0 }).band - (bestDc(me.dcs, a, taken) || { band: 0 }).band).forEach(sq => {
+    sqs.filter(sq => !S.myDefDc[ldKey(sq)]).sort((a, b) => gainK(b) - gainK(a) || fits(a) - fits(b) || (bestDc(me.dcs, b, taken) || { band: 0 }).band - (bestDc(me.dcs, a, taken) || { band: 0 }).band).forEach(sq => {
       const x = bestDc(me.dcs, sq, taken);
       if (x) { S.myDefDc[ldKey(sq)] = x; taken.add(x.dc.id); }
     });
@@ -1321,6 +1344,12 @@
         // skip squads the Suggested defence can't use anyway: ships, anything already on your defence, and GL teams while they're kept for attack
         const candG = defenceCandidates(S).filter(c => !c.squad.some(u => SHIP[u] || S.locked.has(u)) && !(S.keepGL && c.hasGL)).slice(0, 24).map(candJobs);
         for (let i = 0; i < Math.max(candG.length, ctrJobs.length); i++) { if (candG[i]) jobs.push(...candG[i]); if (ctrJobs[i]) jobs.push(ctrJobs[i]); }
+        // last (v3.11.0): each placed squad that gets a datacron, read again without one, so the datacrons can go first to
+        // the squads they measurably help most. Last, so a throttled scout loses these and not the numbers above.
+        myDefSquads().forEach(sq => {
+          if (!S.myDefDc[ldKey(sq)]) return;
+          jobs.push({ kind: 'cand', sq, band: 0, keys: ['none', 'has'], which: 'no', oq: OQ(gacOmis(sq, fmt, me)), have: gacOmis(sq, fmt, me), lack: [] });
+        });
         let k = 0, total = jobs.length;
         const insMsg = () => `Reading swgoh.gg GAC Insight for ${nice(I.league)}${I.div ? ' Division ' + I.dn : ''}, split by datacron and omicron: ${k}/${total}…`;
         I.onWait = sec => status(`${insMsg()} swgoh.gg asked to slow down: waiting ${sec}s, then carrying on.`);
@@ -1375,6 +1404,7 @@
       S.insWarn = I && I.code === 429 ? `swgoh.gg is limiting how many GAC Insight requests your account can make right now, so ${S.INS ? 'only some squads have Insight numbers; the rest use' : 'this scout uses'} swgoh.gg's all-league pages instead. Insight usually comes back after a while: press Scout again later. Anything already read is saved for a day, so the next scout needs far fewer requests.` : '';
       S.defCands = defenceCandidates(S);
       plan(S);
+      try { resolveOutcomes(); logPredictions(); } catch (e) { console.warn('[GAC Scout+] track record', e); }
       S.note = fails.n ? `${fails.n} swgoh.gg page${fails.n === 1 ? '' : 's'} didn't load (error ${esc(Object.keys(fails.codes).join(', '))}), so this report is missing some battles. Press Scout again in a minute to fill the gaps.` : '';
       status('');
       show('brief');
@@ -1561,7 +1591,10 @@
       me: { ally: S.me.ally, name: S.me.name, gp: S.me.gp, league: S.me.league, division: S.me.division },
       opp: { ally: S.opp.ally, name: S.opp.name, gp: S.opp.gp, guild: S.opp.guild, league: S.opp.league, division: S.opp.division },
       insight: S.INS ? { league: S.INS.league, division: S.INS.dn || null, stillMissing: (m => ({ yourDefence: m.defence, defenceOptions: m.candidates, countersForTheirDefences: m.counters }))(insMissList()) } : null, hotutils: S.HU ? { league: S.HU.league, season: S.HU.season, loaded: S.HU.auto ? 'automatically (daily copy)' : 'pasted', asOf: S.HU.asOf || null } : null,
-      settings: { rank: S.rank, keepGL: S.keepGL, defenceSaved: (myDefStore() || {}).saved || null, eventStart: EVSTART ? new Date(EVSTART).toISOString() : null },
+      settings: { rank: S.rank, keepGL: S.keepGL, defenceSaved: (myDefStore() || {}).saved || null, defenceConfirmedThisRound: defConfirmed(), eventStart: EVSTART ? new Date(EVSTART).toISOString() : null },
+      historyCheck: (() => { try { const c = historyCheck(); return c ? { round: c.round, onDefenceThenNotInSavedList: c.missing, level9PlannedButRanLower: c.dcLow.map(d => ({ squad: d.sq, planned: dcNo(d.x.dc) + ' Lvl ' + d.x.dc.lv, ranLevel: d.ran, date: d.date })) } : null; } catch (e) { return null; } })(),
+      newTeamChance: (() => { try { return novelty(); } catch (e) { return null; } })(),
+      trackRecord: (() => { try { return trackRecord(); } catch (e) { return null; } })(),
       rosterDatacrons: (() => { try { const d = dcStats(), f = x => ({ liveSets: x.live, level15: x.l15, level9plus: x.l9, level6plus: x.l6, level3plus: x.l3, level9plusFitLikelyTeams: x.fit9 }); return { note: "swgoh.gg doesn't show which datacron is placed on which team: level9plusFitLikelyTeams counts level 9+ datacrons whose character or faction tier matches a unit in a likely team (could be used); alignment tiers don't count", me: f(d.me), opp: f(d.opp) }; } catch (e) { return null; } })(),
       myDefence: ids(S.locked), myFleet: ids(S.fleet), theirDefenceTickedInGame: [...seenSet()],
       planSearch: S.planSearch ? { result: S.planSearch.complete ? 'best plan among the counters tried' : 'search limit reached: best plan found so far', nodes: S.planSearch.nodes, countersTriedPerDefence: S.planSearch.countersTried } : null,
@@ -1576,7 +1609,7 @@
         const zs = myZones();
         return { slots: sl.zones, slotsAreMinimums: true, zones: Object.fromEntries(R.mine.map(c => { const e = zs['@' + ldKey(c.squad)] || zs[c.squad[0]]; return [c.squad.join('/'), e ? (e.saved ? e.zone : e.zone + ' (from history)') : null]; })),
           datacrons: (S.me.dcs || []).filter(dcLive).map(dc => ({ no: dcNo(dc), level: dc.lv, set: setName(dc.s), characters: dc.ab.filter(t => t.type === 4).map(t => t.name), finalUse: (() => { const k = Object.keys(S.myDefDc || {}).find(k => S.myDefDc[k].dc.id === dc.id), sw = R.swaps.find(x => x.in.useDc && x.in.dc && x.in.dc.dc.id === dc.id), out = k && R.swaps.some(x => ldKey(x.out.squad) === k), p = (S.plan || []).find(p => p.dcX && p.dcX.dc.id === dc.id); return sw ? 'defence (added): ' + sw.in.squad.join('/') : k && !out ? 'defence: ' + k : p ? 'attack: ' + p.pick.squad.join('/') : 'spare'; })() })).filter(x => !COMPACT || x.finalUse !== 'spare'), package: P ? { current: pk(P.cur), withSwaps: pk(P.rec) } : null, keep: R.mine.filter(c => !R.outSet.has(c)).map(sum), swaps: R.swaps.map(x => ({ remove: x.out.squad, add: sum(x.in) })), swapsDropped: (R.dropped || []).map(x => ({ remove: x.out.squad, add: x.in.squad, reason: 'lowers expected holds', expectedHolds: +x.cur.toFixed(2), withSwap: +x.with.toFixed(2) })) }; } catch (e) { return null; } })(),
-      myDefenceSquads: myDefSquads().map(sq => { const c = (S.defCands || []).find(x => ldKey(x.squad) === ldKey(sq)) || {}; return { squad: sq, datacron: c.dc ? T0(dcTxt(c.dc, '')) : null, insight: insWith(c) ? { hold: insWith(c).h, battles: insWith(c).n } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null, swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null }; }),
+      myDefenceSquads: myDefSquads().map(sq => { const c = (S.defCands || []).find(x => ldKey(x.squad) === ldKey(sq)) || {}, g = dcGain(sq); return { squad: sq, datacron: c.dc ? T0(dcTxt(c.dc, '')) : null, insight: insWith(c) ? { hold: insWith(c).h, battles: insWith(c).n } : null, datacronAddsInsight: g ? { holdWith: g.with.h, battlesWith: g.with.n, holdWithout: g.without.h, battlesWithout: g.without.n, gain: +g.gain.toFixed(3) } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null, swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null }; }),
       ownedSquadHolds: (S.defCands || []).filter(c => c.sg || c.hu || c.onDef).map(c => ({ squad: c.squad, onDefence: !!c.onDef, usesDefenceUnits: !!c.usesDef, swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null,
         insightWithDatacron: c.dc && insWith(c) ? { hold: insWith(c).h, battles: insWith(c).n } : null, insightWithoutDatacron: c.dc ? (insWithout(c) ? { hold: insWithout(c).h, battles: insWithout(c).n } : null) : insWith(c) ? { hold: insWith(c).h, battles: insWith(c).n } : null })),
     };
@@ -1682,6 +1715,7 @@
       const leads = [...out.querySelectorAll('[data-seen]')].filter(x => x.checked).map(x => x.dataset.seen);
       setSeen([...new Set(leads)]); S.seenOpen = true; plan(S); show(tab);
     }));
+    out.querySelectorAll('[data-act="defok"]').forEach(cb => (cb.onchange = () => { setDefConfirmed(cb.checked); saveReportSoon(); status(cb.checked ? 'Noted: your saved defence matches the game for this round.' : 'Tick removed: swap advice is marked unverified in the export.'); }));
     out.querySelectorAll('[data-act="seenclear"]').forEach(b => (b.onclick = () => { setSeen([]); plan(S); show(tab); }));
     out.querySelectorAll('[data-swap]').forEach(b => (b.onclick = () => {
       const R = S.review || defReview(), x = R.swaps[+b.dataset.swap];
@@ -1839,6 +1873,155 @@
     if (S.locked.size && EVSTART && savedT && savedT < EVSTART) out.push('It was last changed before this GAC event started.');
     return out;
   }
+  // ---------- v3.11.0: checks on the saved defence, the track record, and the chance of a new team ----------
+  const rpOf = r => { const m = String(r || '').match(/O(\d+)\/(\d)\//); return m ? [+m[1], +m[2]] : [0, 0]; };
+  // What your own swgoh.gg history says about the saved defence. swgoh.gg lists a round once its event is over and only
+  // records defences that were attacked, so this only ever adds "check this" notes; it never changes the list.
+  //  missing: squads on your defence in your latest recorded round that aren't in the saved list, when the list was last
+  //           changed before that round ended (so the round is newer than the list)
+  //  dcLow:   squads this plan gives a level 9+ datacron that ran a lower one (or none) the last time they were attacked
+  //           in your latest recorded event (swgoh.gg doesn't show where datacrons are placed, so this is the only clue)
+  function historyCheck() {
+    const defB = ((S.myHist || {}).battles || []).filter(b => b.side === 'DEF' && b.def && b.def.length && !SHIP[b.def[0]]);
+    if (!defB.length) return null;
+    const newer = (a, b) => rpOf(b)[0] - rpOf(a)[0] || rpOf(b)[1] - rpOf(a)[1];
+    const last = defB.map(b => b.r).sort(newer)[0], [ep, rn] = rpOf(last), ended = ep + 2 * rn * DAY;
+    const round = (S.myHist.rounds || []).find(x => x.h === last) || {};
+    const md = myDefStore() || {}, savedT = md.saved ? Date.parse(md.saved) : 0;
+    const out = { round: { h: last, foe: round.foe || '', ended: ended ? new Date(ended).toISOString() : null, rn }, missing: [], dcLow: [] };
+    if (S.locked && S.locked.size && savedT && savedT < ended) {
+      const mineL = new Set(myDefSquads().map(q => q[0])), seen = new Set();
+      defB.filter(b => b.r === last).forEach(b => {
+        const L = b.def[0];
+        if (seen.has(L) || mineL.has(L)) return;
+        seen.add(L);
+        const sq = b.def.filter(u => S.me.units[u] && !S.me.units[u].ship);
+        if (sq[0] === L && !sq.every(u => S.locked.has(u))) out.missing.push(sq);
+      });
+    }
+    const lastEv = defB.filter(b => rpOf(b.r)[0] === ep);
+    myDefSquads().forEach(sq => {
+      const x = (S.myDefDc || {})[ldKey(sq)];
+      if (!x || x.dc.lv < 9) return;
+      const b = lastEv.filter(b => b.def[0] === sq[0]).sort((a, c) => newer(a.r, c.r) || String(c.date).localeCompare(String(a.date)))[0];
+      if (!b) return;
+      const ran = b.ddc ? b.ddc.t || 0 : 0;
+      if (ran < 9) out.dcLow.push({ sq, x, ran, date: b.date || '' });
+    });
+    return out;
+  }
+  const histCheckLines = () => {
+    let hc = null; try { hc = historyCheck(); } catch (e) { console.warn('[GAC Scout+] history check', e); }
+    if (!hc) return [];
+    const W = [], sq = l => esc(l.map(nm).join(' / ')), rd = hc.round.foe ? `your round vs ${esc(hc.round.foe)}` : 'your latest recorded round';
+    if (hc.missing.length) W.push(`On your defence in ${rd} but not in your saved list: ${hc.missing.map(sq).join('; ')}. Your list was last changed before that round ended. If any of these are still set in game, add them under Your defence (Battle plan tab), or the plan may use their units in attack.`);
+    hc.dcLow.forEach(d => W.push(`${sq(d.sq)} ran ${d.ran ? `a Lvl ${d.ran} datacron` : 'no datacron'} the last time it was attacked (${rd}). This plan gives it your ${dcNo(d.x.dc)} Lvl ${d.x.dc.lv} ${esc(setName(d.x.dc.s))}. If it's still on the lower one in game, the hold % here may be too high: move the datacron, or check the without-datacron figure.`));
+    return W;
+  };
+
+  // "My saved defence matches the game for this round": one tick per opponent in the current event. Swap advice is
+  // marked unverified in the export until it's ticked. Editing the list in Scout+ keeps the tick (those are your changes).
+  const defConfirmed = () => {
+    const e = store.defConfirm;
+    return !!(e && S && S.opp && e.opp === S.opp.ally && e.fmt === S.oppHist.fmt && (EVSTART ? e.ev === EVSTART : Date.now() - e.t < 3 * DAY));
+  };
+  function setDefConfirmed(on) {
+    if (on) store.defConfirm = { opp: S.opp.ally, fmt: S.oppHist.fmt, ev: EVSTART || 0, t: Date.now() };
+    else delete store.defConfirm;
+    save();
+  }
+  const confirmH = () => (EXPORTING || !S.locked.size ? '' : `<label class="confirm"><input type="checkbox" data-act="defok"${defConfirmed() ? ' checked' : ''}> My saved defence matches what's set in game for this round</label>`);
+
+  // ---------- track record: predictions saved at the first scout, checked once swgoh.gg lists the round ----------
+  // store.outLog[ev|opp] = { ev, opp, name, fmt, t, likely: [[lead, p]] (first scout, before any ticks), def: [[lead, hold]],
+  // att: [[theirLead, myLead, est]] (latest scout), res: the outcome once found }. The 40 newest are kept.
+  function logPredictions() {
+    if (!S || !S.opp || !S.oppHist) return;
+    const k = (EVSTART || 0) + '|' + S.opp.ally, L = (store.outLog = store.outLog || {}), e = L[k] || { ev: EVSTART || 0, opp: S.opp.ally, name: S.opp.name, fmt: S.oppHist.fmt, t: Date.now() };
+    if (e.res) return;
+    if (!e.likely && !seenSet().size) e.likely = (S.defs || []).filter(d => !d.ships && d.likely != null).slice(0, 30).map(d => [d.lead, +d.likely.toFixed(3)]);
+    const P = S.pkg && (S.pkg.rec || S.pkg.cur);
+    if (P) e.def = P.rows.map(r => [r.c.squad[0], +r.hold.toFixed(3)]);
+    e.att = (S.plan || []).filter(p => p.pick && !p.d.ships).map(p => [p.d.lead, p.pick.lead || p.pick.squad[0], +(p.est || 0).toFixed(3)]);
+    e.u = Date.now();
+    L[k] = e;
+    const ks = Object.keys(L).sort((a, b) => (L[b].u || L[b].t) - (L[a].u || L[a].t));
+    ks.slice(40).forEach(x => delete L[x]);
+    save();
+  }
+  // find each logged round in your history and record what happened. A defence nobody attacked has no result (it isn't
+  // a hold); a team of theirs you never attacked counts as not set (you usually attack every team).
+  function resolveOutcomes() {
+    const L = store.outLog || {}, H = S.myHist || {};
+    let changed = false;
+    Object.values(L).forEach(e => {
+      if (e.res || !e.name) return;
+      const r = (H.rounds || []).find(r => Math.abs(r.epoch - e.ev) < 3 * DAY && String(r.foe || '').trim().toLowerCase() === String(e.name).trim().toLowerCase());
+      if (!r) return;
+      const bs = (H.battles || []).filter(b => b.r === r.h).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      if (!bs.length) return;
+      const def = {}, att = {}, theirSet = new Set();
+      bs.forEach(b => {
+        if (b.side === 'DEF') { const o = (def[b.def[0]] = def[b.def[0]] || { n: 0, held: 0, ban: 0 }); o.n++; if (!b.win) o.held++; o.ban += b.win && b.banners ? b.banners : 0; }
+        else { theirSet.add(b.def[0]); const k = b.def[0] + '|' + b.att[0]; if (!att[k]) att[k] = { first: b.win, n: 0 }; att[k].n++; }
+      });
+      e.res = { round: r.h, def, att, theirSet: [...theirSet], my: r.my, them: r.them };
+      changed = true;
+    });
+    if (changed) save();
+  }
+  const brier = l => (l.length ? l.reduce((a, [p, y]) => a + (p - y) * (p - y), 0) / l.length : null);
+  function trackRecord() {
+    const done = Object.values(store.outLog || {}).filter(e => e.res && (!S || !S.oppHist || e.fmt === S.oppHist.fmt));
+    if (!done.length) return { rounds: 0 };
+    const lk = [], dh = [], at = [];
+    let ban = 0, banN = 0;
+    done.forEach(e => {
+      const set = new Set(e.res.theirSet);
+      (e.likely || []).forEach(([L, p]) => lk.push([p, set.has(L) ? 1 : 0]));
+      (e.def || []).forEach(([L, p]) => { const o = e.res.def[L]; if (!o) return; for (let i = 0; i < o.n; i++) dh.push([p, i < o.held ? 1 : 0]); ban += o.ban; banN += o.n - o.held; });
+      (e.att || []).forEach(([T, M, p]) => { const o = e.res.att[T + '|' + M]; if (o) at.push([p, o.first ? 1 : 0]); });
+    });
+    const mean_ = l => (l.length ? l.reduce((a, x) => a + x, 0) / l.length : null);
+    const band = (l, lo, hi) => { const x = l.filter(([p]) => p >= lo && p < hi); return { n: x.length, predicted: mean_(x.map(v => v[0])), actual: mean_(x.map(v => v[1])) }; };
+    const sum = l => ({ n: l.length, predicted: mean_(l.map(v => v[0])), actual: mean_(l.map(v => v[1])), brier: brier(l) });
+    return { rounds: done.length, likely: { ...sum(lk), bands: [[0.8, 1.01], [0.5, 0.8], [0.2, 0.5], [0, 0.2]].map(([a, b]) => ({ from: a, to: Math.min(b, 1), ...band(lk, a, b) })) }, defenceBattles: sum(dh), attackFirstTries: sum(at), bannersConcededPerLoss: banN ? ban / banN : null };
+  }
+  function trackH() {
+    const t = trackRecord(), f = x => (x == null ? '–' : pct(x));
+    if (!t.rounds) return `<h3>7. Track record</h3><p class="sub">No finished rounds logged yet. Scout+ saves its predictions at each scout and checks them once swgoh.gg lists the round (after the event ends).</p>`;
+    const row = (l, s) => `<tr><td>${l}</td><td>${s.n}</td><td>${f(s.predicted)}</td><td>${f(s.actual)}</td><td>${s.brier == null ? '–' : s.brier.toFixed(3)}</td></tr>`;
+    return `<h3>7. Track record</h3><p class="sub">${t.rounds} finished round${t.rounds === 1 ? '' : 's'} in ${esc(S.oppHist.fmt)} where Scout+ saved its predictions. Lower Brier is better. A defence nobody attacked has no result; a team of theirs you didn't attack counts as not set.${t.rounds < 5 ? ' ⚠ Too few rounds to judge yet.' : ''}</p>
+      <table class="stack"><tr><th>What</th><th>Cases</th><th>Predicted</th><th>Actual</th><th>Brier</th></tr>${row('Their likely defences (set)', t.likely)}${row('Your defence (held, per battle)', t.defenceBattles)}${row('Your attack picks (won first try)', t.attackFirstTries)}</table>
+      <table class="stack"><tr><th>Likely</th><th>Cases</th><th>Predicted</th><th>Actually set</th></tr>${t.likely.bands.map(b => `<tr><td>${Math.round(b.from * 100)}–${Math.round(b.to * 100)}%</td><td>${b.n}</td><td>${f(b.predicted)}</td><td>${f(b.actual)}</td></tr>`).join('')}</table>
+      ${t.bannersConcededPerLoss != null ? `<p class="sub">Banners conceded per defence lost: ${t.bannersConcededPerLoss.toFixed(1)}.</p>` : ''}`;
+  }
+
+  // ---------- chance they set a team not in their recorded history ----------
+  // Their well-recorded rounds in this format, oldest first: a round counts as "new" when it has a defence leader not
+  // seen in any earlier round. The first 4 rounds only build up what's been seen. Estimate = share of the last 20 counted
+  // rounds, with a 95% range (Wilson). It doesn't say which team: see the never-seen strong teams.
+  function novelty() {
+    const H = S.oppHist;
+    if (!H || !H.rounds) return null;
+    const rs = likelyRounds(H).rs.slice().reverse().filter(r => r.cov >= 0.5 && r.set.size);
+    if (rs.length < 8) return { rounds: rs.length, p: null };
+    const seen = new Set(), flags = [];
+    rs.forEach((r, i) => {
+      const fresh = [...r.set].filter(L => !seen.has(L));
+      if (i >= 4) flags.push(fresh.length);
+      r.set.forEach(L => seen.add(L));
+    });
+    const use = flags.slice(-20), k = use.filter(x => x > 0).length, n = use.length, w = wilson(k / n, n);
+    return { rounds: n, k, p: k / n, lo: w[0], hi: w[1], perRound: use.reduce((a, x) => a + x, 0) / n };
+  }
+  const noveltyLine = () => {
+    let v = null; try { v = novelty(); } catch (e) { return ''; }
+    if (!v) return '';
+    if (v.p == null) return `Too few well-recorded rounds (${v.rounds}) to estimate how often ${esc(S.opp.name)} sets a team they haven't set before.`;
+    return `Chance ${esc(S.opp.name)} sets at least one defence not in their recorded history: about ${pct(v.p)} (95% range ${Math.round(v.lo * 100)}–${Math.round(v.hi * 100)}%; it happened in ${v.k} of their last ${v.rounds} well-recorded rounds, ${v.perRound.toFixed(1)} new team${v.perRound === 1 ? '' : 's'} a round on average).${v.rounds < 12 ? ' ⚠ few rounds' : ''}`;
+  };
+
   function viewMyDefence() {
     const isLead = u => !!(S.myDefByLead[u.id] || (CAP[u.id] && S.myFleetByCap[u.id]));
     const placed = u => S.locked.has(u.id) || S.fleet.has(u.id);
@@ -2018,6 +2201,7 @@
     let h = `<h2>Decision brief</h2>`;
     const st = staleDefence();
     if (st.length) h += `<p class="warn">⚠ Your saved defence looks out of date. ${st.join(' ')} Everything below depends on it. <button class="chip" data-act="filllast">Fill from my last round</button> then check it on the Battle plan tab.</p>`;
+    h += confirmH();
     const short = store.briefShort !== false; // Short is the default; Full once chosen (exports always use Full)
     if (!EXPORTING) h += `<div class="filters">View: <button class="chip ${short ? 'on' : ''}" data-brief="short">Short</button><button class="chip ${short ? '' : 'on'}" data-brief="full">Full</button></div>`;
     if (short && !EXPORTING) return h + briefShort(R, top2, zs);
@@ -2037,7 +2221,7 @@
       h += `<p class="sub">Score = a ranking guide, roughly an estimated hold against ${esc(opp)}: half the meta hold % (${S.INS ? insLabel('div') : S.HU ? 'HotUtils' : 'swgoh.gg'}), half how it does against the attack teams ${esc(opp)} uses. A squad is only swapped when the replacement scores at least 3 points higher, holds at least as well on every meta source the placed squad has (swgoh.gg squads, HotUtils, Insight from the same pool), the hold % driving its score has 20+ battles, and it doesn't lower the expected holds once their attackers are matched up (section 2). Keep Galactic Legends for attack: <b>${S.keepGL ? 'on' : 'off'}</b>.</p>
       <table class="stack"><tr><th></th><th>Squad</th><th>Score</th><th>${sgLabel()}</th><th>HotUtils</th><th>${S.INS ? insLabel('div') : 'Insight'}</th><th>Their main attackers${top2.length ? ` (${top2.map(a => esc(nm(a.lead))).join(', ')})` : ''}</th></tr>
       ${byZoneOrder(R.mine, zs).map(c => (R.outSet.has(c) ? row(c, 'REMOVE', 'warn') : row(c, 'KEEP', 'me'))).join('')}${addDivider(R.swaps.length, 7)}${R.swaps.map(x => row(x.in, 'ADD', 'me')).join('')}</table>
-      ${swapNoNote()}${R.swaps.length ? R.swaps.map((x, i) => swapLine(x, i, true)).join('') : '<p><b class="me">No swaps: nothing free scores clearly better than what you have set.</b></p>'}`;
+      ${swapNoNote()}${EXPORTING && !defConfirmed() ? '<p class="warn">⚠ Unverified: the saved defence wasn\'t confirmed as matching the game for this round, so the keep/remove/add review may be based on an old list.</p>' : ''}${R.swaps.length ? R.swaps.map((x, i) => swapLine(x, i, true)).join('') : '<p><b class="me">No swaps: nothing free scores clearly better than what you have set.</b></p>'}`;
     }
     h += pkgH();
     // 3. lineup
@@ -2097,6 +2281,9 @@
     const thin = [...R.mine.filter(c => !R.outSet.has(c)), ...R.swaps.map(x => x.in)].filter(c => !metaList(c).some(m => m.n >= 20));
     if (thin.length) W.push(`Under 20 battles on every source for: ${thin.map(c => esc(c.squad.map(nm).join(' / '))).join('; ')}.`);
     (R.dropped || []).forEach(x => W.push(`Swap not suggested: ${esc(x.in.squad.map(nm).join(' / '))} for ${esc(x.out.squad.map(nm).join(' / '))} scored higher but lowers the expected holds against ${esc(opp)}'s attackers (${x.cur.toFixed(1)} → ${x.with.toFixed(1)}).`));
+    if (R.mine.length && !defConfirmed()) W.push('The saved defence wasn\'t ticked as matching the game for this round (top of the Decision brief), so the review and swaps are unverified.');
+    histCheckLines().forEach(w => W.push(w));
+    { const nv = noveltyLine(); if (nv) W.push(nv); }
     if (S.unseen.length) W.push(`${S.unseen.length} strong teams in ${esc(opp)}'s roster have never been seen on their defence (${S.unseen.slice(0, 4).map(d => esc(nm(d.lead))).join(', ')}${S.unseen.length > 4 ? '…' : ''}). Check the Their defences tab.`);
     if (!S.HU) W.push('No HotUtils data (the daily copy couldn\'t be loaded and none was pasted), so its column is empty.');
     else if (S.HU.auto && SG.season && S.HU.season && S.HU.season < SG.season) W.push(`The HotUtils data is from season ${S.HU.season} (dated ${esc(new Date(S.HU.asOf).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}): HotUtils hasn't published season ${SG.season} ${S.oppHist.fmt} numbers yet.`);
@@ -2109,6 +2296,7 @@
     W.push('Mods, speed and zone feats are not in the win % (a much faster opposing team is flagged with ⚡).');
     W.push('swgoh.gg only records defences that were attacked, so slot counts and their usual defences are minimums.');
     if (EXPORTING) h += `<h3>6. Warnings and gaps</h3><ul>${W.map(w => `<li>${w}</li>`).join('')}</ul>`;
+    if (EXPORTING) { try { h += trackH(); } catch (e) { console.warn('[GAC Scout+] track record', e); } }
     return h;
   }
 
@@ -2485,6 +2673,7 @@
     if (!S.INS) low.push('no GAC Insight');
     else if (insMissingW().length) low.push('some squads are missing GAC Insight');
     if (!S.HU) low.push('no HotUtils data');
+    if (S.locked && S.locked.size && !defConfirmed()) low.push('your saved defence isn\'t ticked as matching the game this round');
     if (S.note) low.push('some swgoh.gg pages didn\'t load');
     const by = l => l.sort((a, b) => b.w - a.w).slice(0, 3).map(x => `<li>${x.t}</li>`).join('');
     return `<h2>At a glance</h2><p><b>Top risks</b></p><ul>${by(risks) || '<li>None stood out.</li>'}</ul><p><b>Top opportunities</b></p><ul>${by(opps) || '<li>None stood out.</li>'}</ul>
@@ -2535,7 +2724,7 @@
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insightSquad, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
       ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, defenceCandidates, plan, defReview, packageSim, lastRoundDefence, staleDefence,
-      speedH, seenSet, setSeen, applySwap, effS, insEff, viewBrief, viewRoster, dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
+      speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, applySwap, effS, insEff, viewBrief, viewRoster, dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;
   }
