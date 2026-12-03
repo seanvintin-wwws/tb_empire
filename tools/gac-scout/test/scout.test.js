@@ -457,3 +457,28 @@ test('Insight: squads still missing are listed in the export', () => {
   assert.ok(w.includes('your defence: A / B / C') && w.includes('counters for their: X / Y / Z'));
   assert.deepStrictEqual(plain(T.insMissList().counters), [['X', 'Y', 'Z']]);
 });
+
+test('roster compare: datacron rows count live sets cumulatively and level 9s that fit a likely team', () => {
+  const T = load();
+  const S = mkS(T, { mine: [unit('REY'), unit('BEN'), unit('CAL')], theirs: [unit('VADER'), unit('PALP'), unit('MARA')] });
+  T.setSets({ 1: { n: 'Live', active: true, exp: 0 }, 2: { n: 'Old', active: false, exp: 0 } });
+  const ch = (id, i = 9) => ({ i, type: 4, id, name: id });
+  S.me.dcs = [
+    { id: 'm1', s: 1, lv: 15, f: false, ab: [ch('REY')] }, // fits the attack plan team
+    { id: 'm2', s: 1, lv: 9, f: false, ab: [ch('NOBODY')] }, // fits nothing
+    { id: 'm3', s: 1, lv: 6, f: false, ab: [] },
+    { id: 'm4', s: 1, lv: 3, f: false, ab: [] },
+    { id: 'm5', s: 2, lv: 15, f: false, ab: [ch('REY')] }, // expired set: not counted
+  ];
+  S.opp.dcs = [{ id: 'o1', s: 1, lv: 9, f: false, ab: [ch('VADER')] }, { id: 'o2', s: 1, lv: 9, f: false, ab: [ch('MARA')] }];
+  S.defs = [{ lead: 'VADER', squad: ['VADER', 'PALP'], likely: 0.8, ships: false, rounds: new Set() }];
+  S.plan = [{ d: S.defs[0], pick: { squad: ['REY', 'BEN', 'CAL'] } }]; S.defPlan = [];
+  Object.assign(S.me, { gp: 1, cgp: 1, sgp: 0 }); Object.assign(S.opp, { gp: 1, cgp: 1, sgp: 0 });
+  const d = T.dcStats();
+  assert.deepStrictEqual(plain(d.me), { live: 4, l15: 1, l9: 2, l6: 3, l3: 4, fit9: 1 });
+  assert.deepStrictEqual(plain(d.opp), { live: 2, l15: 0, l9: 2, l6: 2, l3: 2, fit9: 1 });
+  const h = T.viewRoster();
+  assert.ok(h.includes('Datacrons (live sets)') && h.includes('Level 9s that fit their likely teams') && h.includes('could be used'));
+  assert.ok(/Level 9\+<\/td><td class="me">2<\/td><td class="opp">2<\/td><td class="pos">\+0/.test(h), 'same columns and colouring as the other rows');
+  assert.strictEqual(T.reportData().rosterDatacrons.me.level9plusFitLikelyTeams, 1);
+});

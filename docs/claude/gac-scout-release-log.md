@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.9.0** (3 Dec 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.9.1** (3 Dec 2026).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,7 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.9.1 — 3 Dec 2026.** Roster compare has datacron rows (live sets only, as in "Datacrons counted"): Datacrons (live sets), Level 15, Level 9+, Level 6+, Level 3+ (cumulative), and "Level 9s that fit their likely teams" (`dcStats()`: level 9+ datacrons where `dcFit` gives any band for a team that player is likely to use; yours = saved defence + suggested defence + attack plan, theirs = likely defences (ticked, else likely ≥ 50% or recent) + top 12 attack teams). One-line note under the table: "could be used", since swgoh.gg doesn't show placement. Also in the export (Roster tab and JSON `rosterDatacrons`). No new requests.
 - **v3.9.0 — 3 Dec 2026 (Season 86, 5v5, week 1; scout of 637948533 showed three problems).**
   - Format Auto now follows the GAC event running now (swgoh.gg `/api/v1/gac/config-data/`: active event start/end, season squad size); falls back to their last finished event only when no event is running. It had picked 3v3 in a live 5v5 event.
   - Saved defence is per format (`store.myDefenceByFmt['3v3'|'5v5']`). The old single list is split on load: squads of 3 → 3v3, of 5 → 5v5, part squads go with the majority. A 3v3 list no longer blocks units in a 5v5 scout; the export says when the other format's list is set aside.
