@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.9.0';
+  const VERSION = '3.9.1';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -1541,6 +1541,7 @@
       opp: { ally: S.opp.ally, name: S.opp.name, gp: S.opp.gp, guild: S.opp.guild, league: S.opp.league, division: S.opp.division },
       insight: S.INS ? { league: S.INS.league, division: S.INS.dn || null, stillMissing: (m => ({ yourDefence: m.defence, defenceOptions: m.candidates, countersForTheirDefences: m.counters }))(insMissList()) } : null, hotutils: S.HU ? { league: S.HU.league, season: S.HU.season, loaded: S.HU.auto ? 'automatically (daily copy)' : 'pasted', asOf: S.HU.asOf || null } : null,
       settings: { rank: S.rank, keepGL: S.keepGL, defenceSaved: (myDefStore() || {}).saved || null, eventStart: EVSTART ? new Date(EVSTART).toISOString() : null },
+      rosterDatacrons: (() => { try { const d = dcStats(), f = x => ({ liveSets: x.live, level15: x.l15, level9plus: x.l9, level6plus: x.l6, level3plus: x.l3, level9plusFitLikelyTeams: x.fit9 }); return { note: "swgoh.gg doesn't show which datacron is placed on which team: level9plusFitLikelyTeams counts datacrons that could be used", me: f(d.me), opp: f(d.opp) }; } catch (e) { return null; } })(),
       myDefence: ids(S.locked), myFleet: ids(S.fleet), theirDefenceTickedInGame: [...seenSet()],
       planSearch: S.planSearch ? { result: S.planSearch.complete ? 'best plan among the counters tried' : 'search limit reached: best plan found so far', nodes: S.planSearch.nodes, countersTriedPerDefence: S.planSearch.countersTried } : null,
       attackPlan: (S.plan || []).map(p => ({ their: p.d.squad, likely: p.d.likely, setShare: p.d.share, setLastRound: !!p.d.lastRound, attackUse: p.d.attackUse != null ? +p.d.attackUse.toFixed(2) : null, held: p.d.held, attacks: p.d.n, zone: zoneTxt(p.d), counter: p.pick ? p.pick.squad : null, datacron: p.dcX ? dcNo(p.dcX.dc) + ' ' + T0(dcTxt(p.dcX, '')) : null, est: p.est ?? null, clash: p.clash ? p.clash.squad : null })),
@@ -2337,6 +2338,24 @@
       <table><tr><th>Round</th><th>First attack</th><th>Delay</th><th>Last attack</th><th>Attacks</th></tr>${rs.map(r => { const t = S.byRound[r.h].t; return `<tr><td>S${r.season} R${r.rn} vs ${esc(r.foe)}</td><td>${esc(when(t[0]))}</td><td>${hm(delayMs(r))}</td><td>${esc(when(t[t.length - 1]))}</td><td>${t.length}</td></tr>`; }).join('')}</table>`;
   }
 
+  // datacron counts for Roster compare: live sets only (as in the summary's "Datacrons counted"), cumulative by level, and
+  // how many level 9+ ones fit (any tier matches: character, faction or alignment, via dcFit) a team that player is likely
+  // to use. Yours: your defence, the suggested defence and the attack plan. Theirs: their likely defences (ticked as seen
+  // in game, else likely 50%+ or set recently) and their main attack teams. "Could be used": swgoh.gg doesn't say which
+  // datacron is placed on which team.
+  function dcStats() {
+    const sq1 = a => top(a.squads, 1)[0][0].split(',');
+    const seenL = seenSet();
+    const mine = [...myDefSquads(), ...(S.defPlan || []).map(c => c.squad), ...(S.plan || []).filter(p => p.pick).map(p => p.pick.squad)];
+    const theirs = [...(seenL.size ? seenPool().filter(d => seenL.has(d.lead)) : (S.defs || []).filter(d => d.likely >= 0.5 || d.recent)).filter(d => !d.ships).map(d => d.squad),
+      ...(S.atts || []).filter(a => !SHIP[a.lead] && a.squads && Object.keys(a.squads).length).slice(0, 12).map(sq1)];
+    const one = (dcs, teams) => {
+      const live = (dcs || []).filter(dcLive), at = n => live.filter(dc => dc.lv >= n).length;
+      const fit = live.filter(dc => dc.lv >= 9 && teams.some(sq => !sq.some(u => SHIP[u]) && dcFit(dc, sq).band > 0)).length;
+      return { live: live.length, l15: at(15), l9: at(9), l6: at(6), l3: at(3), fit9: fit };
+    };
+    return { me: one(S.me.dcs, mine), opp: one(S.opp.dcs, theirs) };
+  }
   function viewRoster() {
     const me = S.me, op = S.opp;
     const stats = p => { const us = Object.values(p.units), ch = us.filter(u => !u.ship); return { gls: us.filter(u => u.gl).length, r10: ch.filter(u => u.relic >= 10).length, r9: ch.filter(u => u.relic >= 9).length, r7: ch.filter(u => u.relic >= 7).length, r5: ch.filter(u => u.relic >= 5).length, zetas: ch.reduce((a, u) => a + u.zetas, 0), omis: ch.reduce((a, u) => a + u.omis, 0), ships7: us.filter(u => u.ship && u.stars >= 7).length }; };
@@ -2347,7 +2366,8 @@
     const gls = ids.filter(x => x.a?.gl || x.b?.gl);
     const behind = ids.filter(x => x.b && !x.b.ship && (!x.a || x.b.score - (x.a.score || 0) >= 3) && x.b.relic >= 5).slice(0, 15);
     return `<h2>Roster compare</h2><table class="cmp"><tr><th></th><th class="me">${esc(me.name)}</th><th class="opp">${esc(op.name)}</th><th>Diff</th></tr>
-      ${row('Galactic power', me.gp, op.gp)}${row('Character GP', me.cgp, op.cgp)}${row('Ship GP', me.sgp, op.sgp)}${row('Galactic Legends', a.gls, b.gls)}${row('Relic 10', a.r10, b.r10)}${row('Relic 9+', a.r9, b.r9)}${row('Relic 7+', a.r7, b.r7)}${row('Relic 5+', a.r5, b.r5)}${row('Zetas', a.zetas, b.zetas)}${row('Omicrons', a.omis, b.omis)}${row('7★ ships', a.ships7, b.ships7)}</table>
+      ${row('Galactic power', me.gp, op.gp)}${row('Character GP', me.cgp, op.cgp)}${row('Ship GP', me.sgp, op.sgp)}${row('Galactic Legends', a.gls, b.gls)}${row('Relic 10', a.r10, b.r10)}${row('Relic 9+', a.r9, b.r9)}${row('Relic 7+', a.r7, b.r7)}${row('Relic 5+', a.r5, b.r5)}${row('Zetas', a.zetas, b.zetas)}${row('Omicrons', a.omis, b.omis)}${row('7★ ships', a.ships7, b.ships7)}${(() => { const d = dcStats(), x = d.me, y = d.opp; return row('Datacrons (live sets)', x.live, y.live) + row('Level 15', x.l15, y.l15) + row('Level 9+', x.l9, y.l9) + row('Level 6+', x.l6, y.l6) + row('Level 3+', x.l3, y.l3) + row('Level 9s that fit their likely teams', x.fit9, y.fit9); })()}</table>
+      <p class="sub">swgoh.gg doesn't show which datacron is placed on which team, so the last row is "could be used": level 9+ datacrons that fit a team each player is likely to use (yours: your defence, suggested defence and attack plan; theirs: their likely defences and main attack teams).</p>
       <h2>Galactic Legends</h2><div class="gl">${gls.map(x => `<div>${esc(nm(x.id))}<span class="me">${lv(x.a)}</span><span class="opp">${lv(x.b)}</span></div>`).join('') || '<p class="sub">None.</p>'}</div>
       <h2>Their key units you're behind on</h2><div class="gl">${behind.map(x => `<div>${esc(nm(x.id))}<span class="me">${lv(x.a)}</span><span class="opp">${lv(x.b)}</span></div>`).join('') || '<p class="sub">Nothing major.</p>'}</div>
       ${COMPACT ? '' : (() => {
@@ -2369,7 +2389,7 @@
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insightSquad, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
       ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, defenceCandidates, plan, defReview, packageSim, lastRoundDefence, staleDefence,
-      speedH, seenSet, setSeen, applySwap, effS, insEff, viewBrief, viewRoster, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
+      speedH, seenSet, setSeen, applySwap, effS, insEff, viewBrief, viewRoster, dcStats, reportData, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;
   }
