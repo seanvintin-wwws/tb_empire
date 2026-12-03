@@ -37,6 +37,7 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - **v3.7 — PR #14.** See gac-knowledge.md. HotUtils workflow runs daily by itself.
 
 ## Session notes
+- CI (3 Dec 2026): the main run for 06d6221 failed in the Build step, not the tests: `npx --yes terser` hung ~7 min then npm ECONNRESET. The workflow now installs terser@5.51.4 first (3 tries, 5-min limits) and also runs on main when the workflow file changes.
 - Live test: load `raw.githubusercontent.com/seanvintin-wwws/tb_empire/<sha>/js/gac-scout-plus.js` into a swgoh.gg tab; Scout+ renders in a shadow root; the latest report is in `localStorage['gacScoutPlus:report']` (JSON with `md`). Testing on another profile overwrites that report, so re-run the current opponent afterwards.
 - `gh pr create` fails (GraphQL blocked): open PRs with `gh api repos/seanvintin-wwws/tb_empire/pulls -f head=... -f base=main`.
 - Don't push to a PR branch after it's merged; open a new PR.
