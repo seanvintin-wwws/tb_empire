@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.10.0';
+  const VERSION = '3.10.1';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -74,6 +74,10 @@
   }
 
   // ---------- storage ----------
+  // small page-view choices (which optional views are open), kept apart from the settings; failures are ignored
+  const UKEY = 'gacScoutPlus:ui';
+  const uiGet = k => { try { return !!(JSON.parse(localStorage.getItem(UKEY) || '{}') || {})[k]; } catch (e) { return false; } };
+  const uiSet = (k, v) => { try { const o = JSON.parse(localStorage.getItem(UKEY) || '{}') || {}; o[k] = !!v; localStorage.setItem(UKEY, JSON.stringify(o)); } catch (e) {} };
   // Settings (your ally code, your defence) are kept apart from the page caches, so a full cache can never stop them saving.
   const load = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } };
   const store = load(SKEY);
@@ -165,7 +169,7 @@
   .stats{display:flex;gap:16px;flex-wrap:wrap}.stats b{display:block;font-size:16px}.stats small{color:#8f9ab5;font-size:11px}
   tr.dim{opacity:.6}.filters{display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:#9aa6c0;margin:6px 0}
   .chip{background:#141b2e;color:#dde3f0;border:1px solid #33406a;border-radius:14px;padding:4px 12px}.chip.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
-  .cmp td.me,.cmp td.opp{font-weight:700}.pos{color:#7ee787}.neg{color:#ff9e9e}.cmp{max-width:720px}
+  .cmp td.me,.cmp td.opp{font-weight:700}.pos{color:#7ee787}.neg{color:#ff9e9e}.cmp{max-width:720px}.cmp tr.dctog td{cursor:pointer;color:#8cc8ff;font-weight:700;user-select:none}.cmp tr.dcx.hide,p.dcx.hide{display:none}
   .gl{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px}.gl div{display:flex;gap:8px;background:#111829;border:1px solid #263050;border-radius:8px;padding:6px 10px}
   .gl div span{margin-left:auto;font-weight:700}.gl div span+span{margin-left:8px}
   .hrs{display:flex;gap:2px;align-items:flex-end;height:90px;max-width:720px;margin:8px 0 16px}.hrs div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
@@ -1665,6 +1669,11 @@
 
   function wire(tab) {
     const out = $('#out');
+    out.querySelectorAll('[data-dctog]').forEach(tr => (tr.onclick = () => {
+      const open = !uiGet('rosterDc'); uiSet('rosterDc', open);
+      out.querySelectorAll('.dcx').forEach(e => e.classList.toggle('hide', !open));
+      tr.firstElementChild.textContent = 'Datacrons ' + (open ? '▾' : '▸');
+    }));
     out.querySelectorAll('[data-t]').forEach(a => (a.onclick = e => { e.preventDefault(); show(a.dataset.t); }));
     out.querySelectorAll('[data-filter]').forEach(b => (b.onclick = () => { S.filter = b.dataset.filter; show(tab); }));
     out.querySelectorAll('details.fold').forEach(d => (d.ontoggle = () => { (S.folds = S.folds || {})[d.dataset.fold] = d.open; const sm = d.querySelector('summary small'); if (sm) sm.textContent = d.open ? 'tap to hide' : 'tap to show'; }));
@@ -2488,8 +2497,15 @@
     const gls = ids.filter(x => x.a?.gl || x.b?.gl);
     const behind = ids.filter(x => x.b && !x.b.ship && (!x.a || x.b.score - (x.a.score || 0) >= 3) && x.b.relic >= 5).slice(0, 15);
     return `<h2>Roster compare</h2><table class="cmp"><tr><th></th><th class="me">${esc(me.name)}</th><th class="opp">${esc(op.name)}</th><th>Diff</th></tr>
-      ${row('Galactic power', me.gp, op.gp)}${row('Character GP', me.cgp, op.cgp)}${row('Ship GP', me.sgp, op.sgp)}${row('Galactic Legends', a.gls, b.gls)}${row('Relic 10', a.r10, b.r10)}${row('Relic 9+', a.r9, b.r9)}${row('Relic 7+', a.r7, b.r7)}${row('Relic 5+', a.r5, b.r5)}${row('Zetas', a.zetas, b.zetas)}${row('Omicrons', a.omis, b.omis)}${row('7★ ships', a.ships7, b.ships7)}${(() => { const d = dcStats(), x = d.me, y = d.opp; return row('Datacrons (live sets)', x.live, y.live) + row('Level 15', x.l15, y.l15) + row('Level 9+', x.l9, y.l9) + row('Level 6+', x.l6, y.l6) + row('Level 3+', x.l3, y.l3) + row('Level 9s that fit their likely teams', x.fit9, y.fit9); })()}</table>
-      <p class="sub">swgoh.gg doesn't show which datacron is placed on which team, so the last row is "could be used": level 9+ datacrons that fit a team each player is likely to use (yours: your defence, suggested defence and attack plan; theirs: their likely defences and main attack teams).</p>
+      ${row('Galactic power', me.gp, op.gp)}${row('Character GP', me.cgp, op.cgp)}${row('Ship GP', me.sgp, op.sgp)}${row('Galactic Legends', a.gls, b.gls)}${row('Relic 10', a.r10, b.r10)}${row('Relic 9+', a.r9, b.r9)}${row('Relic 7+', a.r7, b.r7)}${row('Relic 5+', a.r5, b.r5)}${row('Zetas', a.zetas, b.zetas)}${row('Omicrons', a.omis, b.omis)}${row('7★ ships', a.ships7, b.ships7)}${(() => {
+        const d = dcStats(), x = d.me, y = d.opp;
+        const rows = row('Datacrons (live sets)', x.live, y.live) + row('Level 15', x.l15, y.l15) + row('Level 9+', x.l9, y.l9) + row('Level 6+', x.l6, y.l6) + row('Level 3+', x.l3, y.l3) + row('Level 9s that fit their likely teams', x.fit9, y.fit9);
+        if (EXPORTING) return rows; // the export always has them
+        // on the page: closed by default behind one "Datacrons ▸" row; open/closed is remembered in this browser
+        const hide = uiGet('rosterDc') ? '' : ' hide';
+        return `<tr class="dctog" data-dctog><td colspan="4">Datacrons ${hide ? '▸' : '▾'}</td></tr>` + rows.replace(/<tr>/g, `<tr class="dcx${hide}">`);
+      })()}</table>
+      <p class="sub dcx${EXPORTING || uiGet('rosterDc') ? '' : ' hide'}">swgoh.gg doesn't show which datacron is placed on which team, so the last row is "could be used": level 9+ datacrons that fit a team each player is likely to use (yours: your defence, suggested defence and attack plan; theirs: their likely defences and main attack teams).</p>
       <h2>Galactic Legends</h2><div class="gl">${gls.map(x => `<div>${esc(nm(x.id))}<span class="me">${lv(x.a)}</span><span class="opp">${lv(x.b)}</span></div>`).join('') || '<p class="sub">None.</p>'}</div>
       <h2>Their key units you're behind on</h2><div class="gl">${behind.map(x => `<div>${esc(nm(x.id))}<span class="me">${lv(x.a)}</span><span class="opp">${lv(x.b)}</span></div>`).join('') || '<p class="sub">Nothing major.</p>'}</div>
       ${COMPACT ? '' : (() => {
@@ -2511,7 +2527,7 @@
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insightSquad, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
       ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, defenceCandidates, plan, defReview, packageSim, lastRoundDefence, staleDefence,
-      speedH, seenSet, setSeen, applySwap, effS, insEff, viewBrief, viewRoster, dcStats, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
+      speedH, seenSet, setSeen, applySwap, effS, insEff, viewBrief, viewRoster, dcStats, uiSet, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;
   }

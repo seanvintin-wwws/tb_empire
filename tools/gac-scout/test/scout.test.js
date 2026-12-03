@@ -480,6 +480,15 @@ test('roster compare: datacron rows count live sets cumulatively and level 9s th
   const h = T.viewRoster();
   assert.ok(h.includes('Datacrons (live sets)') && h.includes('Level 9s that fit their likely teams') && h.includes('could be used'));
   assert.ok(/Level 9\+<\/td><td class="me">2<\/td><td class="opp">2<\/td><td class="pos">\+0/.test(h), 'same columns and colouring as the other rows');
+  assert.ok(/<tr class="dctog" data-dctog><td colspan="4">Datacrons ▸<\/td><\/tr>/.test(h), 'one closed "Datacrons ▸" row on the page');
+  assert.ok(/<tr class="dcx hide"><td>Level 9\+/.test(h) && /<p class="sub dcx hide">/.test(h), 'datacron rows and note hidden by default');
+  T.uiSet('rosterDc', true);
+  const open = T.viewRoster();
+  assert.ok(open.includes('Datacrons ▾') && /<tr class="dcx"><td>Level 9\+/.test(open), 'remembered open in this browser');
+  T.setExporting(true);
+  const exp = T.viewRoster();
+  T.setExporting(false);
+  assert.ok(!exp.includes('dctog') && !exp.includes('hide') && exp.includes('Level 9s that fit their likely teams'), 'export shows everything');
   assert.strictEqual(T.reportData().rosterDatacrons.me.level9plusFitLikelyTeams, 1);
 });
 
