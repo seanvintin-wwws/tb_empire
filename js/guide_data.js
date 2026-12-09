@@ -602,6 +602,12 @@ window.GUIDE = {
    "with": "Appo (omicron), CX, Scorch",
    "how": "",
    "notes": ""
+  },
+  {
+   "lead": "The Mandalorian and Grogu",
+   "with": "Zeb Orrelios (New Republic Pilot), Grogu & Anzellans, Cara Dune",
+   "how": "",
+   "notes": "Guild tested (FireFight, Dec 2026): won, with The Mandalorian and Grogu at Relic 10 and the other four at Relic 7. Use it when Lord Vader is needed on another mission this phase."
   }
  ],
  "felucia:c1": [
