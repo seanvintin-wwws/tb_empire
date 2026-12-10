@@ -562,7 +562,14 @@ window.GUIDE = {
   }
  ],
  "geonosis:c6": [],
- "geonosis:c5": [],
+ "geonosis:c5": [
+  {
+   "lead": "Geonosian Brood Alpha",
+   "with": "Geonosian Soldier, Geonosian Spy, Poggle the Lesser, Sun Fac",
+   "how": "Remod first",
+   "notes": "Guild tested (FireFight, Dec 2026): 2/2 for 250,000 points, remodded, all five at Relic 7. An earlier attempt without remodding failed."
+  }
+ ],
  "felucia:c5": [
   {
    "lead": "Pirate King Hondo Onaka",
@@ -595,6 +602,12 @@ window.GUIDE = {
    "with": "Appo (omicron), CX, Scorch",
    "how": "",
    "notes": ""
+  },
+  {
+   "lead": "The Mandalorian and Grogu",
+   "with": "Zeb Orrelios (New Republic Pilot), Grogu & Anzellans, Cara Dune",
+   "how": "",
+   "notes": "Guild tested (FireFight, Dec 2026): won, with The Mandalorian and Grogu at Relic 10 and the other four at Relic 7. Use it when Lord Vader is needed on another mission this phase."
   }
  ],
  "felucia:c1": [
@@ -1915,7 +1928,8 @@ window.GUIDE_NOTES = {
  "tatooine:c4": "Low priority: everyone already has Reva. Put your effort into the Dark Side missions instead, using Inquisitor teams with Marrok and his omicron."
 };
 window.GUIDE_WARN = {
- "geonosis:c5": "REMODDING NEEDED for this mission. Remod your Geonosians before you attempt it.",
+ "geonosis:c5": "REMODDING NEEDED for this mission. Remod your Geonosians before you attempt it. FireFight failed his first attempt without remodding; remodded, the team below won 2/2 (Dec 2026).",
+ "zeffo:c3": "REMODDING NEEDED for this mission. Remod your Clone Troopers before you attempt it. FireFight got wiped without remodding (Dec 2026), after an easy win in the Nov 2026 TB. Special mission: one attempt per TB, so a loss can't be retried.",
  "lothal:c3": "REMODDING NEEDED for this mission. Remod your Phoenix units before you attempt it.",
  "mandalore:c3": "REMODDING NEEDED for this mission. Remod your Mandalorians before you attempt it. FireFight got only 1/2 on full auto without remodding (Nov 2026): wave 1 was fine, wave 2 battered the team. Remodded, the first team below won 2/2 on full auto.",
  "mandalore:c2": "WAIT FOR PLATOONS TO FILL and REMOD FIRST if you use the Rotta the Hutt team on this mission. It is a hard one and needs every platoon assist. FireFight got only 1/2 with Gamorrean Guard's omicron, without remodding and with the Mandalore platoons at 4/6 (Level 2), Nov 2026: wave 1 was fine, wave 2 battered the team.",
