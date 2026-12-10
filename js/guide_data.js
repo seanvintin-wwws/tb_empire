@@ -1929,7 +1929,7 @@ window.GUIDE_NOTES = {
 };
 window.GUIDE_WARN = {
  "geonosis:c5": "REMODDING NEEDED for this mission. Remod your Geonosians before you attempt it. FireFight failed his first attempt without remodding; remodded, the team below won 2/2 (Dec 2026).",
- "zeffo:c3": "REMODDING NEEDED for this mission. Remod your Clone Troopers before you attempt it. FireFight got wiped without remodding (Dec 2026), after an easy win in the Nov 2026 TB. Special mission: one attempt per TB, so a loss can't be retried.",
+ "zeffo:c3": "REMODDING NEEDED for this mission. Remod your Clone Troopers before you attempt it. FireFight got wiped without remodding (Dec 2026), after an easy win in the Nov 2026 TB: Captain Rex died on the enemy's first move and the battle was over in 30 seconds. Remod Captain Rex first, for speed and survivability (health and protection). Special mission: one attempt per TB, so a loss can't be retried.",
  "lothal:c3": "REMODDING NEEDED for this mission. Remod your Phoenix units before you attempt it.",
  "mandalore:c3": "REMODDING NEEDED for this mission. Remod your Mandalorians before you attempt it. FireFight got only 1/2 on full auto without remodding (Nov 2026): wave 1 was fine, wave 2 battered the team. Remodded, the first team below won 2/2 on full auto.",
  "mandalore:c2": "WAIT FOR PLATOONS TO FILL and REMOD FIRST if you use the Rotta the Hutt team on this mission. It is a hard one and needs every platoon assist. FireFight got only 1/2 with Gamorrean Guard's omicron, without remodding and with the Mandalore platoons at 4/6 (Level 2), Nov 2026: wave 1 was fine, wave 2 battered the team.",
