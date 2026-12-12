@@ -1383,7 +1383,14 @@ window.GUIDE = {
    "notes": ""
   }
  ],
- "lothal:c3": [],
+ "lothal:c3": [
+  {
+   "lead": "Hera Syndulla",
+   "with": "Captain Rex, Ezra Bridger, Kanan Jarrus, Garazeb \"Zeb\" Orrelios",
+   "how": "Full auto",
+   "notes": "Guild tested (FireFight): 2/2 on full auto, easy with Captain Rex (Dec 2026). All Relic 8+."
+  }
+ ],
  "malachor:c2": [
   {
    "lead": "Lord Vader",
@@ -1927,7 +1934,7 @@ window.GUIDE = {
 };
 window.GUIDE_NOTES = {
  "kashyyyk:c2": "Don't use Jedi Master Kenobi with Galactic Republic here: FireFight got only 1/2 on full auto (Nov 2026). Use one of the teams below.",
- "lothal:c3": "Bring Captain Rex here (he counts as Phoenix). He is free again in Phase 4 after Zeffo Clones in Phase 3 (FireFight, Nov 2026).\n\nGuild tested (FireFight, Nov 2026): 2/2 with Hera Syndulla lead, Captain Rex, Ezra Bridger, Kanan Jarrus and Garazeb \"Zeb\" Orrelios, all Relic 8, remodded, with the Lothal platoons full (6/6). The same team lost wave 2 on an earlier attempt, so wait for the platoons to fill.\n\nIf it goes badly, play manually. No written guide exists for this mission; this plan is adapted from player guides for the Grand Admiral Thrawn event, where Phoenix also fight Grand Admiral Thrawn, Death Troopers and Stormtroopers.\n\nWave 1: win it without spending cooldowns. Kill one enemy at a time (each kill on Lothal gives your team Rebellious stacks: more Critical Chance and Critical Damage). Only use basics once the last enemy is low, so Garazeb \"Zeb\" Orrelios, Ezra Bridger and Hera Syndulla start wave 2 with every ability ready and nobody hurt.\n\nWave 2 (Grand Admiral Thrawn, 2 Death Troopers, 2 Stormtroopers):\n1. Death Troopers first. Zeb staggers them (removes their special buff), Ezra dispels them, then focus one down at a time.\n2. Then the two Stormtroopers: the one with the backpack first if it is a Stormtrooper Commander (it can heal), the plain Stormtrooper after.\n3. Grand Admiral Thrawn last. Do not race him: keep him stunned. Hera puts Expose on him and Zeb stuns him off it.\n4. Kanan Jarrus taunts before Thrawn's turn so Kanan, not Ezra or Zeb, takes Thrawn's big attack. If Ezra or Zeb eats it early, restart.\nIf the troopers have Endless Ranks (they do in the other two Lothal missions), each trooper kill revives the others at 60%: get every trooper low first, then finish them back to back.\nChopper (needs Relic 8) would add a second dispel; at Relic 6 he can't enter.",
+ "lothal:c3": "Bring Captain Rex here (he counts as Phoenix). He is free again in Phase 4 after Zeffo Clones in Phase 3 (FireFight, Nov 2026).\n\nGuild tested (FireFight, Nov 2026): 2/2 with Hera Syndulla lead, Captain Rex, Ezra Bridger, Kanan Jarrus and Garazeb \"Zeb\" Orrelios, all Relic 8, remodded, with the Lothal platoons full (6/6). The same team lost wave 2 on an earlier attempt, so wait for the platoons to fill.\n\nDecember 2026: the same team with Captain Rex won 2/2 on full auto again, easily (493,594 points).\n\nIf it goes badly, play manually. No written guide exists for this mission; this plan is adapted from player guides for the Grand Admiral Thrawn event, where Phoenix also fight Grand Admiral Thrawn, Death Troopers and Stormtroopers.\n\nWave 1: win it without spending cooldowns. Kill one enemy at a time (each kill on Lothal gives your team Rebellious stacks: more Critical Chance and Critical Damage). Only use basics once the last enemy is low, so Garazeb \"Zeb\" Orrelios, Ezra Bridger and Hera Syndulla start wave 2 with every ability ready and nobody hurt.\n\nWave 2 (Grand Admiral Thrawn, 2 Death Troopers, 2 Stormtroopers):\n1. Death Troopers first. Zeb staggers them (removes their special buff), Ezra dispels them, then focus one down at a time.\n2. Then the two Stormtroopers: the one with the backpack first if it is a Stormtrooper Commander (it can heal), the plain Stormtrooper after.\n3. Grand Admiral Thrawn last. Do not race him: keep him stunned. Hera puts Expose on him and Zeb stuns him off it.\n4. Kanan Jarrus taunts before Thrawn's turn so Kanan, not Ezra or Zeb, takes Thrawn's big attack. If Ezra or Zeb eats it early, restart.\nIf the troopers have Endless Ranks (they do in the other two Lothal missions), each trooper kill revives the others at 60%: get every trooper low first, then finish them back to back.\nChopper (needs Relic 8) would add a second dispel; at Relic 6 he can't enter.",
  "zeffo:c3": "Captain Rex is essential here (a test with Kix instead lost in wave 1). Only do this once Saw on Kashyyyk is done with the Vel team; otherwise Captain Rex is already used.",
  "zeffo:c2": "Do this one FIRST in Zeffo, and use a Galactic Legend (Rey or Ahsoka Tano). Very few units are valid here, and without a GL you will struggle.",
  "mandalore:c6": "Remod for safety. FireFight's team (first below) won on full auto with no remodding, but it was close (Nov 2026).",
@@ -1937,7 +1944,6 @@ window.GUIDE_NOTES = {
 window.GUIDE_WARN = {
  "geonosis:c5": "REMODDING NEEDED for this mission. Remod your Geonosians before you attempt it. FireFight failed his first attempt without remodding; remodded, the team below won 2/2 (Dec 2026).",
  "zeffo:c3": "REMODDING NEEDED for this mission. Remod your Clone Troopers before you attempt it. FireFight got wiped without remodding (Dec 2026), after an easy win in the Nov 2026 TB: Captain Rex died on the enemy's first move and the battle was over in 30 seconds. Remod Captain Rex first, for speed and survivability (health and protection). Special mission: one attempt per TB, so a loss can't be retried.",
- "lothal:c3": "REMODDING NEEDED for this mission. Remod your Phoenix units before you attempt it.",
  "mandalore:c3": "REMODDING NEEDED for this mission. Remod your Mandalorians before you attempt it. FireFight got only 1/2 on full auto without remodding (Nov 2026): wave 1 was fine, wave 2 battered the team. Remodded, the first team below won 2/2 on full auto.",
  "mandalore:c2": "WAIT FOR PLATOONS TO FILL and REMOD FIRST if you use the Rotta the Hutt team on this mission. It is a hard one and needs every platoon assist. FireFight got only 1/2 with Gamorrean Guard's omicron, without remodding and with the Mandalore platoons at 4/6 (Level 2), Nov 2026: wave 1 was fine, wave 2 battered the team.",
  "zeffo:c2": "COMMANDER AHSOKA TANO (CAT) NEEDED for this mission. Save her for Zeffo: don't use her on any other mission this phase. Without her the Rey team won't win and the Ahsoka Tano team usually only gets 1/2 (FireFight lost after using her elsewhere, Nov 2026).",
