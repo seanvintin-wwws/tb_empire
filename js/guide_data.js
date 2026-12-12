@@ -1394,6 +1394,13 @@ window.GUIDE = {
  ],
  "malachor:c6": [
   {
+   "lead": "Sith Eternal Emperor",
+   "with": "Darth Revan, Darth Malak, Darth Malgus, Yoda (Dark Side Vision) (omicron)",
+   "how": "Full auto",
+   "prio": 1,
+   "notes": "Guild tested (FireFight, Dec 2026): 2/2 on full auto, 721,744 points. Darth Revan at Relic 10, the others at Relic 9. Use this team here: no Relic 9 First Order needed, and Pirate King Hondo Ohnaka stays free."
+  },
+  {
    "lead": "Pirate King Hondo Onaka",
    "with": "SM-33, Vane, Hondo +1",
    "how": "Manual play needed",
