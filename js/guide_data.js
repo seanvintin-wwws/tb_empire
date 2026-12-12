@@ -1900,21 +1900,28 @@ window.GUIDE = {
  "zeffo:c1": [],
  "mandalore:c2": [
   {
+   "lead": "Supreme Leader Kylo Ren",
+   "with": "Rey (Dark Side Vision), Kylo Ren (Unmasked), General Hux, Sith Trooper",
+   "how": "Full auto",
+   "prio": 1,
+   "notes": "Guild tested (FireFight, Dec 2026): works well on full auto with Supreme Leader Kylo Ren at Relic 10 and the First Order at Relic 8. Priority team for this mission."
+  },
+  {
    "lead": "Pirate King Hondo Onaka",
    "with": "Vane, SM-33, Silvo, Brutus",
-   "how": "Pause & target in wave 2",
+   "how": "",
    "notes": "auto, target Moff Gideon wave 2 to make things a bit faster"
   },
   {
    "lead": "Lord Vader",
    "with": "Appo, CX2, Scorch, DCT",
-   "how": "Pause & target in wave 2",
+   "how": "",
    "notes": "Omi on appo helps. full auto, target Gideon phase 2 to be sure. suggested by aFERALPLATYPUS"
   },
   {
    "lead": "Omega",
    "with": "Bad Batch Mercenaries",
-   "how": "Pause & target in wave 2",
+   "how": "",
    "notes": ""
   },
   {
