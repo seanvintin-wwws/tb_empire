@@ -18,7 +18,7 @@ Two different in-game figures, don't compare one with the other:
 
 ## Dec 2026 TB
 
-Phases 1 to 4 were not logged.
+Phases 1 and 2 not logged yet (Phases 3 and 4 logged after they closed). Sean only wants his scores compared with his own past scores, not with guildmates (12 Dec 2026).
 
 ### Leaderboard (Total Territory Points)
 | Date logged | Point in TB | FireFight | Rank | Leader (pts) | Gap to 1st | Just below | Rostonovich | Akastair | Pace vs Nov TB |
@@ -28,7 +28,15 @@ Phases 1 to 4 were not logged.
 ### Per phase
 | Phase | FireFight pts | Rank | Combat missions | Waves | Undeployed GP | Above (gap) | Below (lead) | Logged |
 |---|---|---|---|---|---|---|---|---|
+| 3 (closed) | 22,960,733 | — | 15/16 | 28/29 (96%) | 83,900 | — | — | 2026-12-12 |
+| 4 (closed) | 25,912,612 | — | 17/21 | 28/38 (73%) | 73,275 | — | — | 2026-12-12 |
 | 5 (FireFight done, phase still open) | 28,150,469 | 2 | 16/18 | 27/33 (81%) | 0 | ANZGC Samo Budo 28,688,709 (−538,240), 16/18, 28/33 (84%) | Judza44 27,458,679 (+691,790); Rostonovich 27,335,217; EASB' HK Batbat 26,035,730 | 2026-12-12 |
+
+Phase 3 vs Nov TB Phase 3: 22,960,733 against 22,487,376 (+473,357). Combat missions 15/16 both; waves 28/29 against 26/29 (+2). One special mission failed (the Zeffo Clones wipe) and one not completed. 83,900 GP left undeployed (Nov: 0).
+
+Phases 3 to 5 together: 77,023,814 against 76,018,800 in the Nov TB (+1,005,014).
+
+Phase 4 vs Nov TB Phase 4: 25,912,612 against 26,205,923 (−293,311). Combat missions 17/21 against 20/21 (−3), waves 28/38 against 29/38 (−1). 73,275 GP left undeployed (Nov: all deployed).
 
 Phase 5 notes: best phase ever, 28,150,469 (824,968 more than the Nov TB's Phase 5). One rogue action shown (Samo Budo, Judza44 and Rostonovich also show one). Wins added to the map this TB: Geonosis Geonosians 2/2 remodded; Felucia Young Lando with The Mandalorian and Grogu; Malachor Dark Side combat with Sith Eternal Emperor, Darth Revan, Darth Malak, Darth Malgus and Yoda (Dark Side Vision), 2/2 full auto, 721,744 points; Lothal Phoenix 2/2 full auto with Captain Rex, 493,594 points. Loss: Zeffo Clones special, wiped unremodded (Captain Rex died on the enemy's first move).
 
