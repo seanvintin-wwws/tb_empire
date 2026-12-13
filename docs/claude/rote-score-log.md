@@ -8,8 +8,8 @@ Two different in-game figures, don't compare one with the other:
 - **Per phase** (Sean wants this tracked every phase): Territory Battle Stats → Phase Info → Territory Points (Selected Phase). Log each phase when it ends; the phases add up to the TB total.
 - **Log after deploying.** Deployed GP adds to Territory Points one for one, so check Undeployed GP is about 0 before logging (Phase 5: 11.7M undeployed before deploying, caught just in time).
 
-## Target for the current TB (Dec 2026)
-**Beat 142,300,999** (FireFight's final total for the Nov 2026 TB, 2nd in the guild). Set by Sean, 29 Nov 2026. After Phase 5 of the Dec TB: 116,618,274, so **Phase 6 needs 25,682,725**.
+## Target
+**Beat 142,300,999** (FireFight's final total for the Nov 2026 TB, 2nd in the guild). Set by Sean, 29 Nov 2026. **Beaten**: Dec TB final 144,711,869 (+2,410,870). Next target not set yet.
 
 ## 60-day total
 | Date logged | FireFight | Guild rank | Leader (pts) | Gap to 1st | Next below (pts) | Lead over next | Guild stars |
@@ -24,6 +24,7 @@ Phases 1 to 4 were logged after they closed. Sean only wants his scores compared
 | Date logged | Point in TB | FireFight | Rank | Leader (pts) | Gap to 1st | Just below | Rostonovich | Akastair | Pace vs Nov TB |
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-12-12 | Phase 5, FireFight done and deployed (phase still open for others) | 116,618,274 | 2 | ANZGC Samo Budo (118,471,185) | −1,852,911 | EASB' HK Batbat 112,513,014 (+4,105,260); then Rostonovich, Steller 107,982,723, Slimmy 101,905,692 | 4th, 111,544,848 (FireFight +5,073,426) | not in top 9 shown | +1,470,719 (Nov after Phase 5: 115,147,555) |
+| 2026-12-13 | **Final for FireFight**: Phase 6 done and deployed | 144,711,869 | — | — | — | — | — | — | +2,410,870 (Nov final: 142,300,999) |
 
 ### Per phase
 | Phase | FireFight pts | Rank | Combat missions | Waves | Undeployed GP | Above (gap) | Below (lead) | Logged |
@@ -33,6 +34,7 @@ Phases 1 to 4 were logged after they closed. Sean only wants his scores compared
 | 3 (closed) | 22,960,733 | — | 15/16 | 28/29 (96%) | 83,900 | — | — | 2026-12-12 |
 | 4 (closed) | 25,912,612 | — | 17/21 | 28/38 (73%) | 73,275 | — | — | 2026-12-12 |
 | 5 (FireFight done, phase still open) | 28,150,469 | 2 | 16/18 | 27/33 (81%) | 0 | ANZGC Samo Budo 28,688,709 (−538,240), 16/18, 28/33 (84%) | Judza44 27,458,679 (+691,790); Rostonovich 27,335,217; EASB' HK Batbat 26,035,730 | 2026-12-12 |
+| 6 (FireFight done, phase still open) | 28,093,595 | — | 12/14 | 20/26 (76%) | 0 | — | — | 2026-12-13 |
 
 Phase 1 vs Nov TB Phase 1: 19,366,685 against 19,273,852 (+92,833). Combat 14/14 both; waves 23/25 against 24/25 (−1). 94,198 GP undeployed (Nov: 87,274).
 
@@ -45,6 +47,10 @@ Phases 1 to 5 add up to 116,618,274, matching the leaderboard. Against the Nov T
 Phase 4 vs Nov TB Phase 4: 25,912,612 against 26,205,923 (−293,311). Combat missions 17/21 against 20/21 (−3), waves 28/38 against 29/38 (−1). 73,275 GP left undeployed (Nov: all deployed).
 
 Phase 5 notes: best phase ever, 28,150,469 (824,968 more than the Nov TB's Phase 5). One rogue action shown (Samo Budo, Judza44 and Rostonovich also show one). Wins added to the map this TB: Geonosis Geonosians 2/2 remodded; Felucia Young Lando with The Mandalorian and Grogu; Malachor Dark Side combat with Sith Eternal Emperor, Darth Revan, Darth Malak, Darth Malgus and Yoda (Dark Side Vision), 2/2 full auto, 721,744 points; Lothal Phoenix 2/2 full auto with Captain Rex, 493,594 points. Loss: Zeffo Clones special, wiped unremodded (Captain Rex died on the enemy's first move).
+
+Phase 6 vs Nov TB Phase 6: 28,093,595 against 27,153,444 (+940,151). Combat 12/14 both; waves 20/26 against 19/26 (+1). All deployed.
+
+**Final, Dec TB vs Nov TB**: 144,711,869 against 142,300,999 (+2,410,870); up in every phase except Phase 4. Completed waves 148/174 against 143/174 (+5). Combat mission attempts 88/80 (Nov: not captured at the end). Special missions 5 completed of 6 attempted (Nov: not captured). Operation deployments 20 against 77: a big drop, cause not checked (the count may be measured differently, or fewer platoons were filled).
 
 ## Nov 2026 TB
 
