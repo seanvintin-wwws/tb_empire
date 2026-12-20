@@ -6,10 +6,15 @@ const assert = require('node:assert');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const SRC = fs.readFileSync(process.env.GAC_SRC || path.join(__dirname, '..', 'scout_plus.js'), 'utf8');
 
-function load({ storage = {}, fetch } = {}) {
+function load({ storage = {}, fetch, now } = {}) {
   const T = {}, ls = new Map(Object.entries(storage));
+  // now: fix the clock for tests whose result depends on today's date
+  const FixedDate = now === undefined ? Date : class extends Date {
+    constructor(...a) { super(...(a.length ? a : [now])); }
+    static now() { return now; }
+  };
   const ctx = {
-    __gacScoutTest: T, console, fetch,
+    __gacScoutTest: T, console, fetch, Date: FixedDate,
     location: { hostname: 'swgoh.gg', pathname: '/' },
     localStorage: { getItem: k => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: k => ls.delete(k) },
     setTimeout, clearTimeout,
@@ -513,7 +518,7 @@ test('attack plan: a counter that leans on your datacron gets a backup without o
 });
 
 test('expired datacron: a hold % from a season when an expired set had a level 9 roll for a squad unit is flagged', () => {
-  const T = load();
+  const T = load({ now: Date.parse('2026-12-01T00:00:00Z') }); // season 85 is recent on this date
   const S = mkS(T, { mine: [unit('REY'), unit('BEN'), unit('CAL')] });
   T.setNames({ REY: 'Rey', BEN: 'Ben', CAL: 'Cal' });
   T.setSets({ 7: { n: 'Old set', active: false, exp: Date.parse('2026-11-25T00:00:00Z') }, 8: { n: 'Live set', active: true, exp: 0 } });
