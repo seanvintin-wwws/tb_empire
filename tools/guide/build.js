@@ -76,7 +76,7 @@ const RESERVED = {
 };
 // Mission notes shown above the team list.
 const NOTES = {
-  'deathstar:c1': 'Put Imperial TIE Fighter in your starting three ships. It must start in the fleet, not come in as reinforcement.',
+  'deathstar:c1': 'Imperial TIE Fighter must be in your starting three ships.',
   'kashyyyk:c2': 'Don\'t use Jedi Master Kenobi with Galactic Republic here: FireFight got only 1/2 on full auto (Nov 2026). Use one of the teams below.',
   'lothal:c3': 'Bring Captain Rex here (he counts as Phoenix). He is free again in Phase 4 after Zeffo Clones in Phase 3 (FireFight, Nov 2026).\n\n' +
     'Guild tested (FireFight, Nov 2026): 2/2 with Hera Syndulla lead, Captain Rex, Ezra Bridger, Kanan Jarrus and Garazeb "Zeb" Orrelios, all Relic 8, remodded, with the Lothal platoons full (6/6). The same team lost wave 2 on an earlier attempt, so wait for the platoons to fill.\n\nDecember 2026: the same team with Captain Rex won 2/2 on full auto again, easily (493,594 points).\n\nIf it goes badly, play manually. No written guide exists for this mission; this plan is adapted from player guides for the Grand Admiral Thrawn event, where Phoenix also fight Grand Admiral Thrawn, Death Troopers and Stormtroopers.\n\n' +

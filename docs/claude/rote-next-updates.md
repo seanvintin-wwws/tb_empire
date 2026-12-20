@@ -18,7 +18,7 @@
 
 ## To do at the next ROTE (try on live planets as they open)
 1. "Done this TB" tick per special mission (one attempt per TB, win or lose).
-2. Death Star fleet: note that Imperial TIE Fighter must be in the starting three.
+2. DONE 20 Dec 2026 (PR #66): Death Star fleet (deathstar:c1) yellow note: Imperial TIE Fighter must be in the starting three.
 3. Add Phase 6 teams from `rote-phase6-teams.md` (verified on screen first; Copilot's are marked "not checked").
 4. Add Discord finds from `rote-discord-findings.md` (Mandalore BKM, Zeffo/Kashyyyk fleets, Lothal Phoenix, Tatooine Krayt; Trench, Bad Batch for Zeffo clones, Talzin, Vel omicron).
 5. Mission-panel warnings (now possible with `WARN`): JML ult soft-lock on Coruscant, Tarpals omicron on Zeffo, Bracca Jedi needs Coruscant platoons, Cere armour 70–74% for the Zeffo unlock.
