@@ -124,11 +124,32 @@
   var PHASES = [['mustafar', 'corellia', 'coruscant'], ['geonosis', 'felucia', 'bracca'], ['dathomir', 'tatooine', 'kashyyyk', 'zeffo'],
     ['haven', 'kessel', 'lothal', 'mandalore'], ['malachor', 'vandor', 'kafrene'], ['deathstar', 'hoth', 'scarif']];
   var BONUS = { zeffo: 1, mandalore: 1 };
+  // the guild's plan for each day (HotUtils, My Territory Battles, 24 Dec 2026): star target, or 0 = sandbag.
+  // When the guild plan changes, change only this list.
+  var GUILD_PLAN = [
+    { mustafar: 3, corellia: 3, coruscant: 3 },
+    { geonosis: 3, felucia: 3, bracca: 3 },
+    { dathomir: 3, tatooine: 3, kashyyyk: 3, zeffo: 3 },
+    { haven: 3, kessel: 3, lothal: 0, mandalore: 0 },
+    { malachor: 0, vandor: 3, lothal: 3, mandalore: 3 },
+    { malachor: 3, hoth: 2, kafrene: 3 }];
   var ALL = [].concat.apply([], PHASES);
   var PNAME = { deathstar: 'Death Star', haven: 'Haven', kafrene: 'Ring of Kafrene' };
   function pname(l) { l = String(l).replace(/\.html$/, ''); return PNAME[l] || l.charAt(0).toUpperCase() + l.slice(1); }
   function phaseOf(b) { b = String(b).replace(/\.html$/, ''); for (var i = 0; i < PHASES.length; i++) if (PHASES[i].indexOf(b) >= 0) return i; return -1; }
   function openList() { return ALL.filter(function (b) { return RC.open[b]; }); }
+  // which guild plan day the ticks match exactly (0-5), or -1
+  function dayOf() {
+    var o = openList();
+    for (var i = 0; i < GUILD_PLAN.length; i++) if (Object.keys(GUILD_PLAN[i]).length === o.length && o.every(function (b) { return b in GUILD_PLAN[i]; })) return i;
+    return -1;
+  }
+  function target(b) { var d = dayOf(), n = d < 0 ? null : GUILD_PLAN[d][b]; return n == null ? '' : n ? n + '★' : 'sandbag'; }
+  function withTarget(b) { var g = target(b); return pname(b) + (g ? ' ' + (g === 'sandbag' ? '(sandbag)' : g) : ''); }
+  function dayButtons() {
+    var d = dayOf();
+    return '<div class="rc-days">Guild plan, day: ' + GUILD_PLAN.map(function (x, i) { return '<button type="button" class="rc-day' + (i === d ? ' rc-day-on' : '') + '" data-rc-day="' + i + '" aria-pressed="' + (i === d) + '" title="Day ' + (i + 1) + ': ' + Object.keys(x).map(pname).join(', ') + '">' + (i + 1) + '</button>'; }).join('') + '</div>';
+  }
   // the planets planned together with planet b: the ticked "open now" planets if b is one of them, otherwise b's phase
   // (bonus planets only when ticked)
   function groupOf(b) {
@@ -173,10 +194,10 @@
     // "any unit" slots: give each chosen team spare units nobody else in the plan uses (fewest choices first)
     var used = {}; rows.forEach(function (r) { if (r.pick) r.pick.ids.forEach(function (id) { used[id] = 1; }); });
     rows.filter(function (r) { return r.pick && r.pick.flex.length; }).forEach(function (r) {
-      var T = r.pick.T, short = 0;
+      var T = r.pick.T, short = 0; r.flexIds = [];
       r.pick.flex.forEach(function (f) {
         var pool = Object.keys(RC.units).filter(function (id) { return !used[id] && fits(id, T) && levelOk(RC.units[id], T) && (!f.cat || (CAT[id] && CAT[id].cats.indexOf(f.cat) >= 0)); });
-        pool.slice(0, f.n).forEach(function (id) { used[id] = 1; }); if (pool.length < f.n) short += f.n - pool.length;
+        pool.slice(0, f.n).forEach(function (id) { used[id] = 1; r.flexIds.push(id); }); if (pool.length < f.n) short += f.n - pool.length;
       });
       if (short) { r.flexShort = short; r.team = ''; }
     });
@@ -208,10 +229,10 @@
     var b = String(link).replace(/\.html$/, ''), p = planFor(b);
     if (BONUS[b] && !RC.open[b]) return '<p class="h4">Phase plan</p><p class="rc-sub">' + esc(pname(b)) + ': tick it under "Planets open now" (bottom right) to plan it.</p>';
     if (!p) return '';
-    var g = groupOf(b), title = g.key === 'open' ? 'Plan for the planets open now' : 'Phase ' + (g.phase + 1) + ' plan';
+    var g = groupOf(b), day = dayOf(), title = g.key === 'open' ? (day >= 0 ? 'Day ' + (day + 1) + ' plan' : 'Plan for the planets open now') : 'Phase ' + (g.phase + 1) + ' plan';
     var clash = p.rows.filter(function (x) { return x.ready && !x.team; });
     var mine = p.rows.filter(function (x) { return x.planet === b; }).sort(function (a, c) { return a.mission < c.mission ? -1 : 1; });
-    return '<p class="h4">' + title + '</p><p>' + esc(p.planets.map(pname).join(', ')) + ': you can fill <b>' + p.filled + ' of ' + p.total + '</b> missions'
+    return '<p class="h4">' + title + '</p><p>' + esc(p.planets.map(g.key === 'open' ? withTarget : pname).join(', ')) + ': you can fill <b>' + p.filled + ' of ' + p.total + '</b> missions'
       + (clash.length ? ' (<span class="rc-some-t">' + clash.length + ' more clash over units</span>: ' + clash.map(function (x) { return esc(pname(x.planet) + ' ' + x.mission); }).join(', ') + ')' : '') + '.'
       + (p.missing.length ? ' <span class="rc-x">' + esc(p.missing.map(pname).join(', ')) + ': data unavailable, not planned.</span>' : '')
       + (p.cut ? ' <span class="rc-some-t">Best plan found, not proven best (too many combinations).</span>' : '') + '</p>'
@@ -224,19 +245,23 @@
   function openBox(b) {
     var pi = phaseOf(b), on = shownOpen(b), set = openList().length > 0;
     var near = ALL.filter(function (x) { var q = phaseOf(x); return Math.abs(q - pi) <= 1 || on.indexOf(x) >= 0; });
-    return '<details class="rc-open"' + (boxOpen ? ' open' : '') + '><summary>Planets open now: ' + esc(on.map(pname).join(', ')) + (set ? '' : ' (this phase)') + '</summary><p class="rc-sub">Tick the planets your guild can fight on today.'
+    return dayButtons() + '<details class="rc-open"' + (boxOpen ? ' open' : '') + '><summary>Planets open now: ' + esc(on.map(withTarget).join(', ')) + (set ? '' : ' (this phase)') + '</summary><p class="rc-sub">Tick the planets your guild can fight on today.'
       + (set ? ' <a href="#" data-rc-reset="1">Back to planning by phase</a>' : '') + '</p>'
       + near.map(function (x) { return '<label class="rc-tick"><input type="checkbox" data-rc-open="' + x + '" data-rc-here="' + b + '"' + (on.indexOf(x) >= 0 ? ' checked' : '') + '> ' + esc(pname(x)) + '</label>'; }).join('') + '</details>';
   }
   var mapBoxOpen = false;
   function mapOpenBox() {
     var on = openList(), set = on.length > 0;
-    return '<details class="rc-open" id="rc-mapopen"' + (mapBoxOpen ? ' open' : '') + '><summary>Planets open now: ' + (set ? esc(on.map(pname).join(', ')) : 'planning by phase') + '</summary>'
+    return dayButtons() + '<details class="rc-open" id="rc-mapopen"' + (mapBoxOpen ? ' open' : '') + '><summary>Planets open now: ' + (set ? esc(on.map(withTarget).join(', ')) : 'planning by phase') + '</summary>'
       + '<p class="rc-sub">Tick the planets your guild can fight on today.' + (set ? ' <a href="#" data-rc-reset="1">Back to planning by phase</a>' : '') + '</p>'
       + PHASES.map(function (ph, i) { return '<div>' + (i + 1) + ': ' + ph.map(function (x) { return '<label class="rc-tick"><input type="checkbox" data-rc-open="' + x + '" data-rc-here="' + x + '"' + (on.indexOf(x) >= 0 ? ' checked' : '') + '> ' + esc(pname(x)) + '</label>'; }).join('') + '</div>'; }).join('') + '</details>';
   }
   function saveOpen(o) { RC.open = o; try { localStorage.setItem(OPENKEY, JSON.stringify(o)); } catch (x) {} RC.plans = {}; if (RC.units) loadPlanets(); }
   document.addEventListener('toggle', function (e) { if (e.target && e.target.classList && e.target.classList.contains('rc-open')) { if (e.target.id === 'rc-mapopen') mapBoxOpen = e.target.open; else boxOpen = e.target.open; } }, true);
+  document.addEventListener('click', function (e) {
+    var d = e.target && e.target.getAttribute && e.target.getAttribute('data-rc-day'); if (d == null) return;
+    var o = {}; Object.keys(GUILD_PLAN[d]).forEach(function (b) { o[b] = true; }); saveOpen(o);
+  });
   document.addEventListener('click', function (e) { if (e.target && e.target.getAttribute && e.target.getAttribute('data-rc-reset')) { e.preventDefault(); saveOpen({}); } });
   document.addEventListener('change', function (e) {
     var b = e.target && e.target.getAttribute && e.target.getAttribute('data-rc-open'); if (!b) return;
@@ -302,10 +327,11 @@
         var picked = false;
         var lines = top.map(function (r) {
           var use = row && row.team && row.team === (r.own ? 'your own lineup: ' : '') + r.name && !picked ? (picked = true, ' <span class="rc-yes">← use this (phase plan)</span>') : '';
-          if (r.own) return '<li><span class="rc-some-t">◐</span> Your own lineup: ' + esc(r.ids.concat(r.flexIds.slice(0, 4)).map(uname).join(', ')) + use + '</li>';
+          // the plan's pick shows the units the plan set aside for it, not the example units (those may be on another mission)
+          if (r.own) return '<li><span class="rc-some-t">◐</span> Your own lineup: ' + esc(r.ids.concat((use && row.flexIds || r.flexIds).slice(0, 4)).map(uname).join(', ')) + use + '</li>';
           return r.ok ? '<li><span class="rc-yes">✓</span> ' + esc(r.name) + use + '</li>'
             : '<li><span class="rc-x">✕</span> ' + esc(r.name) + ': ' + r.short.slice(0, 3).map(function (x) { return esc(x.n) + ' (' + esc(x.why) + ')'; }).join(', ') + (r.short.length > 3 ? ', +' + (r.short.length - 3) + ' more' : '') + '</li>';
-        }).join('') + (show.length > 4 ? '<li class="rc-sub">+' + (show.length - 4) + ' more teams</li>' : '');
+        }).join('') + (show.length > 4 ? '<li class="rc-sub">+' + (show.length - 4) + ' more team' + (show.length === 5 ? '' : 's') + '</li>' : '');
         var pl = '';
         if (pp) {
           if (row && row.team && !picked) pl = '<p>Phase plan: use <span class="rc-yes">' + esc(row.team) + '</span></p>';
@@ -325,6 +351,7 @@
       + '#rc-box{position:fixed;bottom:10px;right:10px;z-index:50;background:rgba(10,14,24,.88);border:1px solid #33406a;border-radius:10px;padding:8px 10px;color:#dbe3f4;font:13px system-ui,sans-serif;text-align:left;max-width:300px}'
       + '#rc-box input:not([type=checkbox]){width:110px;background:#0d1322;color:#fff;border:1px solid #33406a;border-radius:6px;padding:3px 6px}#rc-box button{margin-left:4px;border-radius:6px;border:1px solid #1f6feb;background:#1f6feb;color:#fff;padding:3px 8px}#rc-box button.rc-clear{background:transparent;color:#8f9ab5;border-color:#33406a}'
       + '#rc-box .rc-msg{margin-top:5px;font-size:12px;color:#8f9ab5}.rc-yes{color:#3fb950;font-weight:700}.rc-some-t{color:#d29922;font-weight:700}.rc-x{color:#f85149;font-weight:700}.rc-list{text-align:left;padding-left:18px;margin:0}.rc-note p{margin:2px 0}[v-cloak]{display:none}.description img[style*="512px"]{max-width:100%;height:auto!important}.rc-sub{font-size:11px;color:#8f9ab5}'
+      + '.rc-days{margin:6px 0 2px;font-size:13px}.rc-days .rc-day,#rc-box .rc-days .rc-day{margin:2px 0 2px 4px;min-width:26px;padding:2px 7px;border-radius:6px;border:1px solid #33406a;background:#0d1322;color:#dbe3f4;cursor:pointer}.rc-days .rc-day-on,#rc-box .rc-days .rc-day-on{background:#1f6feb;border-color:#1f6feb;color:#fff;font-weight:700}'
       + '.rc-open{margin:4px 0;font-size:13px}.rc-open summary{cursor:pointer;color:#8cc8ff}.rc-tick{display:inline-block;margin:2px 10px 2px 0;white-space:nowrap}.rc-tick input{vertical-align:middle}img.mission[src$="mission_deploy.png"]{cursor:default}img.mission[src$="mission_deploy.png"]:hover{transform:none}#rc-mapopen{max-height:55vh;overflow:auto}#rc-mapopen .rc-tick{margin:1px 8px 1px 0;font-size:12px}@media (max-width:600px){img.mission{padding:12px;margin:-12px;box-sizing:content-box}.rc-tick{margin:6px 12px 6px 0}}';
     document.head.appendChild(css);
     var box = document.createElement('div');

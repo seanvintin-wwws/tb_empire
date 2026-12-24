@@ -76,12 +76,13 @@ node tools/rote/build_teams.js
 - Check with `git diff` that only the missions you meant to change moved.
 
 ### Map rules (Sean's)
-- **Keep panels short** (24 Dec 2026: "Some of the panels have so much wording I don't read them"). One or two short sentences per warning, note or team, only what changes what you do. No dates, points or history on screen: those go in `docs/claude/rote-panel-history.md`. No Requirements section (obvious in game). "Your own lineup" shows only when no recommended team is ready. Only the first 4 recommended teams show; the rest are behind "N more teams". When `roster-check.js` or `guide_data.js` changes together with the pages, bump the `?v=` date on their script tags in `html/*.html` so browsers fetch the new copy.
+- **Keep panels short** (24 Dec 2026: "Some of the panels have so much wording I don't read them"). One or two short sentences per warning, note or team, only what changes what you do. No dates, points or history on screen (except the "swgohrote.com, Nov 2026" line, which shows how old the team list is): those go in `docs/claude/rote-panel-history.md`. No Requirements section (obvious in game). "Your own lineup" shows only when no recommended team is ready. Only the first 4 recommended teams show; the rest are behind "N more teams". When `roster-check.js` or `guide_data.js` changes together with the pages, bump the `?v=` date on their script tags in `html/*.html` so browsers fetch the new copy.
 - **Unit and ship names in full, as in game.** Never shorthand like FCI or Tie Dorito.
 - **Points first.** Combat and fleet missions earn Territory Points; special missions only give tokens. The planner fills points missions first and specials with leftover units. Never prioritise specials.
 - A unit fights once per phase across all planets. Units placed in operations (platoons) can't fight that phase.
 - Ground missions need 5 units. Exceptions: Lord Vader solo, Darth Vader solo, Bracca Cere + Cal, Tatooine Mandalore unlock (3).
 - Special missions: one attempt per TB per player, win or lose.
+- Guild plan by day (planets, star targets, sandbags) is `GUILD_PLAN` in `js/roster-check.js`; the Day 1 to 6 buttons tick those planets. Source: HotUtils, My Territory Battles (Sean, 24 Dec 2026: Zeffo 3 stars on Day 3). Change only that list when the plan changes. Missions on sandbagged planets are still planned, just labelled.
 - Mission keys are `planet:cN`, matching the mission names in `js/<planet>.js`. Phases: 1 Mustafar/Corellia/Coruscant; 2 Geonosis/Felucia/Bracca; 3 Dathomir/Tatooine/Kashyyyk/Zeffo (bonus); 4 Haven/Kessel/Lothal/Mandalore (bonus); 5 Malachor/Vandor/Ring of Kafrene; 6 Death Star/Hoth/Scarif.
 - Colours: green = a recommended team is ready; amber = only "your own lineup" (a guide lead plus any units of the right faction) is ready; red = not ready.
 

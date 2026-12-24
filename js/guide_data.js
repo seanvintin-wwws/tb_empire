@@ -71,7 +71,7 @@ window.GUIDE = {
    "lead": "SLKR",
    "with": "Hux, KRU, Sith Trooper, any 5th",
    "how": "Target at battle start; Pause & target in wave 2",
-   "notes": "Stun the Droideka first"
+   "notes": "Stun the Droideka first. Wave 2: poke the Brute"
   },
   {
    "lead": "Great Mothers",
@@ -175,7 +175,7 @@ window.GUIDE = {
    "lead": "Emperor Palpatine (Starkiller)",
    "with": "Starkiller, Mara Jade, Old Ben, Visas",
    "how": "",
-   "notes": "Last two can be any Jedi"
+   "notes": "Last two can be any Jedi or Light Side Unaligned Force User"
   },
   {
    "lead": "Finn (omi)",
@@ -807,7 +807,7 @@ window.GUIDE = {
    "lead": "SLKR",
    "with": "DRey, KRU, Kylo Ren, Sith Trooper",
    "how": "Target at battle start; Pause & target in wave 2",
-   "notes": "Inconsistent without Rey (Dark Side Vision)"
+   "notes": "Poke once in each round. Inconsistent without Rey (Dark Side Vision)"
   },
   {
    "lead": "Pirate King Hondo Onaka",
@@ -827,7 +827,7 @@ window.GUIDE = {
    "lead": "SLKR",
    "with": "DRey, KRU, Kylo Ren, Sith Trooper",
    "how": "Target at battle start; Pause & target in wave 2",
-   "notes": "Inconsistent without Rey (Dark Side Vision)"
+   "notes": "Poke once in each round. Inconsistent without Rey (Dark Side Vision)"
   },
   {
    "lead": "Pirate King Hondo Onaka",
