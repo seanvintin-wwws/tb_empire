@@ -148,7 +148,7 @@ const OVERRIDES = {
     { lead: 'Rey', with: 'Commander Ahsoka Tano, Ben Solo, Cere Junda, Jedi Training Rey', how: 'Target purge troopers',
       notes: 'Won\'t win without Commander Ahsoka Tano. About 70% on full auto.' },
     { lead: 'Ahsoka Tano (GL)', with: 'Cere Junda, Padawan Sabine, Fulcrum, Commander Ahsoka Tano', how: 'Target purge trooper in wave 1',
-      notes: 'About 75% on auto. Usually 1/2 without Commander Ahsoka Tano.' },
+      notes: 'Guild tested: 2/2. Usually 1/2 without Commander Ahsoka Tano.' },
   ],
   'zeffo:c3': [
     { lead: 'Rex', with: 'Captain Rex, Echo, ARC Trooper, Fives', how: 'Clear the target reticule at the start; in wave 2 put it on the Consular (her counterattacks hurt)',

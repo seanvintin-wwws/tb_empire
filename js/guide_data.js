@@ -1703,7 +1703,7 @@ window.GUIDE = {
    "lead": "Ahsoka Tano (GL)",
    "with": "Cere Junda, Padawan Sabine, Fulcrum, Commander Ahsoka Tano",
    "how": "Target purge trooper in wave 1",
-   "notes": "About 75% on auto. Usually 1/2 without Commander Ahsoka Tano."
+   "notes": "Guild tested: 2/2. Usually 1/2 without Commander Ahsoka Tano."
   }
  ],
  "zeffo:c6": [
