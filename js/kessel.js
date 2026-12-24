@@ -610,7 +610,7 @@ Vue.component('mission', {
         'Unclear if this is even possible right now',
         "Currently Bugged!",
         "JMK and JKL(JML) teams can also work here if not needed on LS path",
-        "Executor mirror here is reliable but can be painful. Use only basics abilities with non-capitol ships, put taunt on HT with executors special and wait. It may take up to the second ulitmate ability to win."
+        "Executor mirror: use only basics on the other ships, taunt with Hound's Tooth (Executor's special), then wait for the ultimate."
         ],
         reqs:[
         'Lord Vader (Relic 5+)',

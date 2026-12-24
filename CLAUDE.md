@@ -12,6 +12,7 @@ Longer notes are in `docs/claude/`. Read the one that matches the job before sta
 - `docs/claude/rote-next-updates.md`: ROTE map to-do list
 - `docs/claude/rote-discord-findings.md`, `docs/claude/rote-phase6-teams.md`: ROTE teams not yet in the map
 - `docs/claude/rote-map-review-round2.md`: ROTE checker design, rejected ideas, live-test method
+- `docs/claude/rote-panel-history.md`: the longer wording taken off the map's panels (results, dates, the manual Lothal Phoenix plan)
 - `docs/claude/rote-score-log.md`: Sean's territory battle score over time
 
 When something new is decided or learned, update the matching `docs/claude/` file (or this file) in the same pull request.
@@ -58,6 +59,8 @@ When something new is decided or learned, update the matching `docs/claude/` fil
   - `EDITS`: per mission: `drop` teams by leader, `top` (move a leader first), `fill` (replace a team's members), `note` (add a note to a team), `add` (insert a team at a position), `prio` (priority team: the planner puts it on this mission when no other mission is lost).
   - `NOTES`: yellow note above a mission's team list.
   - `WARN`: **big red box at the very top of the mission panel**, for things that cost a failed attempt.
+  - `TITLE`: mission name at the top of the panel (e.g. `zeffo:c2` "Imperial AT-ST mission").
+  - `SHORT`: shorter wording for the guide's own long notes.
   - `RESERVED`: units needed on another mission in the same phase; teams using them are dropped there.
 - `tools/rote/build_teams.js`: turns `js/guide_data.js` + planet files + `js/rote-units.js` into `js/rote-teams.js`. Name lookups are in its `CH` (unit names and shorthand) and `CATWORD` (faction words like "Wookiees", "+2 Sith") tables.
 
@@ -73,6 +76,7 @@ node tools/rote/build_teams.js
 - Check with `git diff` that only the missions you meant to change moved.
 
 ### Map rules (Sean's)
+- **Keep panels short** (24 Dec 2026: "Some of the panels have so much wording I don't read them"). One or two short sentences per warning, note or team, only what changes what you do. No dates, points or history on screen: those go in `docs/claude/rote-panel-history.md`. No Requirements section (obvious in game). "Your own lineup" shows only when no recommended team is ready. Only the first 4 recommended teams show; the rest are behind "N more teams". When `roster-check.js` or `guide_data.js` changes together with the pages, bump the `?v=` date on their script tags in `html/*.html` so browsers fetch the new copy.
 - **Unit and ship names in full, as in game.** Never shorthand like FCI or Tie Dorito.
 - **Points first.** Combat and fleet missions earn Territory Points; special missions only give tokens. The planner fills points missions first and specials with leftover units. Never prioritise specials.
 - A unit fights once per phase across all planets. Units placed in operations (platoons) can't fight that phase.
@@ -84,9 +88,10 @@ node tools/rote/build_teams.js
 ### Guild-tested results already in the map (keep them)
 - Hoth Aphra (`hoth:c4`): Doctor Aphra + IG-90, BT-1, 0-0-0, IG-88. Wins every time.
 - Geonosis Acklay (`geonosis:c2`): **priority team** Great Mothers + Morgan Elsbeth, Night Trooper, Death Trooper (Peridea), Nightsister Zombie. Easy full auto.
-- Geonosis Geonosians (`geonosis:c5`, 5x Geonosians R7+): red warning "REMODDING NEEDED for this mission. Remod your Geonosians before you attempt it." Sean failed his first attempt unremodded. **Guild tested 2/2 (9 Dec 2026)**, remodded: Geonosian Brood Alpha, Geonosian Soldier, Geonosian Spy, Poggle the Lesser, Sun Fac, all Relic 7 (added as the mission's only team).
+- Geonosis Geonosians (`geonosis:c5`, 5x Geonosians R7+): red warning to remod first. Sean failed his first attempt unremodded. **Guild tested 2/2 (9 Dec 2026)**, remodded: Geonosian Brood Alpha, Geonosian Soldier, Geonosian Spy, Poggle the Lesser, Sun Fac, all Relic 7 (added as the mission's only team).
 - Felucia Young Lando (`felucia:c2`): second team, guild tested win (9 Dec 2026): The Mandalorian and Grogu (R10) + Young Lando Calrissian, Zeb Orrelios (New Republic Pilot), Grogu & Anzellans, Cara Dune (R7). Use it when Lord Vader is busy elsewhere.
 - Zeffo Clones (`zeffo:c3`, special, 5x Clone Troopers R7+): red warning to remod; Sean got wiped unremodded (10 Dec 2026) after an easy win in the Nov TB: Captain Rex died on the enemy's first move. Warning says remod Captain Rex first (speed, health, protection).
+- Zeffo Imperial AT-ST (`zeffo:c2`, Unaligned Force Users): red warning recommends remodding and saving Commander Ahsoka Tano (Sean, 24 Dec 2026).
 - Malachor Dark Side combat (`malachor:c6`, Dark Side or Neutral R9+): **priority team**, guild tested 2/2 full auto (12 Dec 2026): Sith Eternal Emperor + Darth Revan (R10), Darth Malak, Darth Malgus, Yoda (Dark Side Vision) with omicron (R9).
 - Lothal Phoenix (`lothal:c3`): the red remod warning was **removed** at Sean's request (12 Dec 2026): easy 2/2 full auto with Captain Rex. That team (Hera Syndulla + Captain Rex, Ezra Bridger, Kanan Jarrus, Zeb) is now a guide team, so the mission shows green. Guild tested 2/2 (28 Nov 2026): Hera Syndulla, Captain Rex, Ezra Bridger, Kanan Jarrus, Garazeb "Zeb" Orrelios, all R8, remodded, platoons 6/6.
 - Mandalore Bo-Katan (`mandalore:c3`): red warning to remod; Sean got 1/2 on full auto unremodded with Padawan Sabine Wren (27 Nov 2026). **Top team, guild tested 2/2 full auto (28 Nov 2026)**: Bo-Katan (Mand'alor) + The Mandalorian and Grogu, The Mandalorian, The Mandalorian (Beskar Armor), IG-12 & Grogu, remodded, platoons 4/6. `build_teams.js` maps "The Mandalorian and Grogu" to GLMANDOGROGU (it used to split on " and ").

@@ -22,7 +22,7 @@
 3. Add Phase 6 teams from `rote-phase6-teams.md` (verified on screen first; Copilot's are marked "not checked").
 4. Add Discord finds from `rote-discord-findings.md` (Mandalore BKM, Zeffo/Kashyyyk fleets, Lothal Phoenix, Tatooine Krayt; Trench, Bad Batch for Zeffo clones, Talzin, Vel omicron).
 5. Mission-panel warnings (now possible with `WARN`): JML ult soft-lock on Coruscant, Tarpals omicron on Zeffo, Bracca Jedi needs Coruscant platoons, Cere armour 70–74% for the Zeffo unlock.
-6. Hide the amber "your own lineup" line when a guide team is already ready.
+6. Done 24 Dec 2026: the amber "your own lineup" line is hidden when a guide team is ready.
 7. DONE 26 Nov 2026: Sean's Saw team (Saw Gerrera + Kyle Katarn (omicron), Vel Sartha (omicron), Kleya Marki, Luthen Rael) won on full auto. Added first on kashyyyk:c8 as guild-tested.
 8. Open questions for other AI tools (prompt in `rote-phase6-teams.md`).
 9. Re-check Sean's roster after adding.
