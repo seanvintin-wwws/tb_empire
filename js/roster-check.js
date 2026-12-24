@@ -3,7 +3,7 @@
  * and omicrons live from swgoh.gg. Teams come from js/rote-teams.js (built by tools/rote/build_teams.js from the
  * Nov 2026 swgohrote.com guide, or the map's own teams where the guide has none), and each is checked against the
  * mission's rules (relic, side, faction, required units). On a planet page each mission glows green (ready) or red
- * (not yet) and its panel says which team is ready or what's short. On the main map each planet says how many of its
+ * (not yet) and its panel lists the ready teams, or what's short if none is. On the main map each planet says how many of its
  * missions are ready. The phase plan picks one ready team per mission so that no unit is used twice.
  * Load after vue.min.js, js/rote-units.js and js/rote-teams.js, before the page's own script.
  * Nothing is sent anywhere but swgoh.gg; the ally code and open planets are remembered in this browser only.
@@ -206,17 +206,16 @@
   function planFor(b) { var g = groupOf(b); return g ? RC.plans[g.key] : null; }
   function planNote(link) {
     var b = String(link).replace(/\.html$/, ''), p = planFor(b);
-    if (BONUS[b] && !RC.open[b]) return '<p class="h4">Phase plan</p><p class="rc-sub">' + esc(pname(b)) + ' is a bonus planet, so it isn\'t in the phase plan until you tick it under "Planets open now" (bottom right).</p>';
+    if (BONUS[b] && !RC.open[b]) return '<p class="h4">Phase plan</p><p class="rc-sub">' + esc(pname(b)) + ': tick it under "Planets open now" (bottom right) to plan it.</p>';
     if (!p) return '';
     var g = groupOf(b), title = g.key === 'open' ? 'Plan for the planets open now' : 'Phase ' + (g.phase + 1) + ' plan';
     var clash = p.rows.filter(function (x) { return x.ready && !x.team; });
     var mine = p.rows.filter(function (x) { return x.planet === b; }).sort(function (a, c) { return a.mission < c.mission ? -1 : 1; });
-    return '<p class="h4">' + title + '</p><p>' + esc(p.planets.map(pname).join(', ')) + ': without reusing a unit you can fill <b>' + p.filled + ' of ' + p.total + '</b> missions'
-      + (clash.length ? ' (<span class="rc-some-t">' + clash.length + ' more ready on their own, but their units are needed elsewhere</span>: ' + clash.map(function (x) { return esc(pname(x.planet) + ' ' + x.mission); }).join(', ') + ')' : '') + '.'
+    return '<p class="h4">' + title + '</p><p>' + esc(p.planets.map(pname).join(', ')) + ': you can fill <b>' + p.filled + ' of ' + p.total + '</b> missions'
+      + (clash.length ? ' (<span class="rc-some-t">' + clash.length + ' more clash over units</span>: ' + clash.map(function (x) { return esc(pname(x.planet) + ' ' + x.mission); }).join(', ') + ')' : '') + '.'
       + (p.missing.length ? ' <span class="rc-x">' + esc(p.missing.map(pname).join(', ')) + ': data unavailable, not planned.</span>' : '')
       + (p.cut ? ' <span class="rc-some-t">Best plan found, not proven best (too many combinations).</span>' : '') + '</p>'
-      + '<ul class="rc-list">' + mine.map(function (x) { return '<li>' + esc(x.mission) + ': ' + (x.team ? '<span class="rc-yes">' + esc(x.team) + '</span>' : x.flexShort ? '<span class="rc-some-t">not enough spare units for its open slots</span>' : x.ready ? '<span class="rc-some-t">units needed elsewhere</span>' : '<span class="rc-x">no ready team</span>') + '</li>'; }).join('') + '</ul>'
-      + '<p class="rc-sub">Combat and fleet missions come first (they earn Territory Points); special missions get the units left over. Units you place in operations (platoons) can\'t fight on that planet and aren\'t counted here.</p>';
+      + '<ul class="rc-list">' + mine.map(function (x) { return '<li>' + esc(x.mission) + ': ' + (x.team ? '<span class="rc-yes">' + esc(x.team) + '</span>' : x.flexShort ? '<span class="rc-some-t">not enough spare units for its open slots</span>' : x.ready ? '<span class="rc-some-t">units needed elsewhere</span>' : '<span class="rc-x">no ready team</span>') + '</li>'; }).join('') + '</ul>';
   }
   // tick boxes: which planets are open right now (each path moves on separately, and bonus planets need unlocking)
   // what's ticked: the saved "open now" set, or before anything is saved, this planet's phase (without bonus planets)
@@ -225,7 +224,7 @@
   function openBox(b) {
     var pi = phaseOf(b), on = shownOpen(b), set = openList().length > 0;
     var near = ALL.filter(function (x) { var q = phaseOf(x); return Math.abs(q - pi) <= 1 || on.indexOf(x) >= 0; });
-    return '<details class="rc-open"' + (boxOpen ? ' open' : '') + '><summary>Planets open now: ' + esc(on.map(pname).join(', ')) + (set ? '' : ' (this phase)') + '</summary><p class="rc-sub">Tick the planets your guild can fight on today; they\'re planned together. Zeffo and Mandalore are left out until ticked.'
+    return '<details class="rc-open"' + (boxOpen ? ' open' : '') + '><summary>Planets open now: ' + esc(on.map(pname).join(', ')) + (set ? '' : ' (this phase)') + '</summary><p class="rc-sub">Tick the planets your guild can fight on today.'
       + (set ? ' <a href="#" data-rc-reset="1">Back to planning by phase</a>' : '') + '</p>'
       + near.map(function (x) { return '<label class="rc-tick"><input type="checkbox" data-rc-open="' + x + '" data-rc-here="' + b + '"' + (on.indexOf(x) >= 0 ? ' checked' : '') + '> ' + esc(pname(x)) + '</label>'; }).join('') + '</details>';
   }
@@ -233,7 +232,7 @@
   function mapOpenBox() {
     var on = openList(), set = on.length > 0;
     return '<details class="rc-open" id="rc-mapopen"' + (mapBoxOpen ? ' open' : '') + '><summary>Planets open now: ' + (set ? esc(on.map(pname).join(', ')) : 'planning by phase') + '</summary>'
-      + '<p class="rc-sub">Tick the planets your guild can fight on today; they\'re planned together. Zeffo and Mandalore are left out until ticked.' + (set ? ' <a href="#" data-rc-reset="1">Back to planning by phase</a>' : '') + '</p>'
+      + '<p class="rc-sub">Tick the planets your guild can fight on today.' + (set ? ' <a href="#" data-rc-reset="1">Back to planning by phase</a>' : '') + '</p>'
       + PHASES.map(function (ph, i) { return '<div>' + (i + 1) + ': ' + ph.map(function (x) { return '<label class="rc-tick"><input type="checkbox" data-rc-open="' + x + '" data-rc-here="' + x + '"' + (on.indexOf(x) >= 0 ? ' checked' : '') + '> ' + esc(pname(x)) + '</label>'; }).join('') + '</div>'; }).join('') + '</details>';
   }
   function saveOpen(o) { RC.open = o; try { localStorage.setItem(OPENKEY, JSON.stringify(o)); } catch (x) {} RC.plans = {}; if (RC.units) loadPlanets(); }
@@ -279,6 +278,8 @@
         var i = G ? G.indexOf(t) : -1, x = T && T.src === 'guide' && i >= 0 && T.teams[i] && T.teams[i].show;
         return x ? x[field] : t[field];
       },
+      // mission name for panels where the icon alone doesn't say which fight it is (TITLE in tools/guide/build.js)
+      mTitle: function (m) { return (window.GUIDE_TITLE && m && window.GUIDE_TITLE[String(window.GUIDE_PLANET || '') + ':' + m.name]) || ''; },
       rcClass: function (m) {
         if (!RC.units || !m) return '';
         if (m.planetlink) { var p = RC.planets[m.planetlink]; return !p || !p.total ? '' : p.ready === p.total ? 'rc-ready' : p.ready || p.own ? 'rc-some' : 'rc-no'; }
@@ -295,22 +296,24 @@
         }
         var here = String(window.GUIDE_PLANET || ''), c = missionCheck(m, here);
         if (!c) return '';
-        var lines = c.res.filter(function (r) { return !r.own || r.ok; }).slice(0, 4).map(function (r) {
-          if (r.own) return '<li><span class="rc-some-t">◐</span> Your own lineup: ' + esc(r.name) + ', e.g. ' + esc(r.ids.concat(r.flexIds.slice(0, 4)).map(uname).join(', ')) + '. Meets the mission\'s rules, but isn\'t a guide team.</li>';
-          return r.ok ? '<li><span class="rc-yes">✓</span> ' + esc(r.name) + '</li>'
+        // keep this short: with a guide team ready, list only the ready guide teams (no "own lineup", no missing-unit lines)
+        var show = c.res.filter(function (r) { return c.ready ? r.ok && !r.own : !r.own || r.ok; }), top = show.slice(0, 4);
+        var pp = planFor(here), row = pp && pp.rows.filter(function (x) { return x.planet === here && x.mission === mlabel(m, c.kind); })[0];
+        var picked = false;
+        var lines = top.map(function (r) {
+          var use = row && row.team && row.team === (r.own ? 'your own lineup: ' : '') + r.name && !picked ? (picked = true, ' <span class="rc-yes">← use this (phase plan)</span>') : '';
+          if (r.own) return '<li><span class="rc-some-t">◐</span> Your own lineup: ' + esc(r.ids.concat(r.flexIds.slice(0, 4)).map(uname).join(', ')) + use + '</li>';
+          return r.ok ? '<li><span class="rc-yes">✓</span> ' + esc(r.name) + use + '</li>'
             : '<li><span class="rc-x">✕</span> ' + esc(r.name) + ': ' + r.short.slice(0, 3).map(function (x) { return esc(x.n) + ' (' + esc(x.why) + ')'; }).join(', ') + (r.short.length > 3 ? ', +' + (r.short.length - 3) + ' more' : '') + '</li>';
-        }).join('') + (c.res.length > 4 ? '<li class="rc-sub">+' + (c.res.length - 4) + ' more teams</li>' : '');
-        var pl = '', pp = planFor(here);
-        if (pp) { var row = pp.rows.filter(function (x) { return x.planet === here && x.mission === mlabel(m, c.kind); })[0];
-          var g = groupOf(here), gname = g.key === 'open' ? 'Plan for the planets open now' : 'Phase ' + (g.phase + 1) + ' plan';
-          if (row && row.team) pl = '<p>' + gname + ' (no unit used twice): use <span class="rc-yes">' + esc(row.team) + '</span>. ' + pp.filled + ' of ' + pp.total + ' missions filled.</p>';
-          else if (row && row.ready) pl = '<p><span class="rc-some-t">Clash:</span> your ready teams here use units the plan needs for other missions. ' + pp.filled + ' of ' + pp.total + ' missions can be filled.</p>';
+        }).join('') + (show.length > 4 ? '<li class="rc-sub">+' + (show.length - 4) + ' more teams</li>' : '');
+        var pl = '';
+        if (pp) {
+          if (row && row.team && !picked) pl = '<p>Phase plan: use <span class="rc-yes">' + esc(row.team) + '</span></p>';
+          else if (row && row.ready && !row.team) pl = '<p><span class="rc-some-t">Clash:</span> the phase plan needs these units on other missions.</p>';
           pl += openBox(here); }
-        else if (BONUS[here] && !RC.open[here]) pl = '<p class="rc-sub">' + esc(pname(here)) + ' is a bonus planet, so it isn\'t in the phase plan until you tick it as open.</p>' + openBox(here);
-        var src = c.src === 'guide' ? 'Checked against the Recommended teams below (with omicrons where they say so) and the mission\'s rules.'
-          : c.src === 'manual' ? 'Checked against the mission\'s own rules.' : 'The guide has no teams for this mission, so the map\'s own team list is checked.';
-        return '<p class="h4">Your roster</p><p class="rc-sub">' + src + '</p><p>' + who + (c.ready ? ' <span class="rc-yes">has a ready team</span>' : c.own ? ' <span class="rc-some-t">can field a legal team of their own, but not a guide team</span>' : ' <span class="rc-x">doesn\'t have a ready team yet</span>')
-          + ' (' + esc(KIND[c.kind] || 'mission') + (c.kind === 'fleet' ? ', 7★ ships' : c.rel ? ', Relic ' + c.rel + '+' : '') + ')</p><ul class="rc-list">' + lines + '</ul>' + pl;
+        else if (BONUS[here] && !RC.open[here]) pl = openBox(here);
+        return '<p class="h4">Your roster</p><p>' + who + (c.ready ? ' <span class="rc-yes">has a ready team</span>' : c.own ? ' <span class="rc-some-t">has a legal lineup, but not a recommended team</span>' : ' <span class="rc-x">has no ready team yet</span>')
+          + '</p><ul class="rc-list">' + lines + '</ul>' + pl;
       }
     }
   });
@@ -334,7 +337,7 @@
     box.querySelector('#rc-clear').onclick = function () { try { localStorage.removeItem(KEY); } catch (e) {} if (load.ctl && load.ctl.abort) load.ctl.abort(); load.ctl = null; clearRoster(); RC.err = ''; RC.loading = false; inp.value = ''; };
     new Vue({ data: { RC: RC }, watch: { RC: { deep: true, immediate: true, handler: function () {
       msg.innerHTML = RC.loading ? 'Reading swgoh.gg…' : RC.err ? '<span class="rc-x">' + esc(RC.err) + '</span>'
-        : RC.units ? esc(RC.name) + (RC.updated ? ' <span title="swgoh.gg roster sync">(swgoh.gg updated ' + esc(ago(RC.updated)) + ')</span>' : '') + ': <span class="rc-yes">green</span> = you have a recommended team at the level asked (not a promise it auto-wins), ' + '<span class="rc-some-t">amber</span> = ' + (isMain() ? 'some missions, ' : 'a legal lineup of your own but not a guide team, ') + '<span class="rc-x">red</span> = not yet.' : '';
+        : RC.units ? esc(RC.name) + (RC.updated ? ' <span title="swgoh.gg roster sync">(swgoh.gg updated ' + esc(ago(RC.updated)) + ')</span>' : '') + ': <span class="rc-yes">green</span> = recommended team ready, ' + '<span class="rc-some-t">amber</span> = ' + (isMain() ? 'some missions, ' : 'your own lineup only, ') + '<span class="rc-x">red</span> = not ready.' : '';
       mapOpen.innerHTML = RC.units && isMain() ? mapOpenBox() : '';
     } } } });
     var saved = ''; try { saved = localStorage.getItem(KEY) || ''; } catch (e) {}

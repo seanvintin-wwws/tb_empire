@@ -195,7 +195,6 @@
 		<div v-if="seen" class="description" v-bind:class="'desc_' + selectedMission.position">
 			
 			<p class="h4 mb-3" v-if="selectedMission.planet">{{ selectedMission.planet.join(' ') }}</p>
-            <div class="mb-3 guide-warn" v-if="guideWarn(selectedMission)">&#9888; {{ guideWarn(selectedMission) }}</div>
             <div class="mb-3 rc-note" v-if="rcNote(selectedMission)" v-html="rcNote(selectedMission)"></div>
 		</div>
 	</div>
@@ -205,7 +204,7 @@
 <script src="../js/vue.min.js"></script>
 <script src="../js/rote-units.js"></script>
 <script src="../js/rote-teams.js"></script>
-<script src="../js/roster-check.js"></script>
+<script src="../js/roster-check.js?v=20261224"></script>
 <script src="../js/main.js"></script>
 <!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-7G9QJXCBX4"></script>

@@ -21,6 +21,7 @@
 .guide-table td{border-top:1px solid rgba(255,255,255,0.15);padding:4px;vertical-align:top}
 .guide-rate{white-space:nowrap;width:1%}
 .guide-how{font-size:0.85em;color:#8cf}
+.guide-more summary{cursor:pointer;color:#8cf;text-align:left;padding:4px}
 .guide-notes{font-size:0.85em;opacity:0.85;font-style:italic}
 </style>
 </head>
@@ -53,23 +54,16 @@
             <h3><i class="fa fa-window-close fa-fw topcorner" @click="hide"></i></h3>
             </div>
             
+            <p class="h4 mb-3" v-if="mTitle(selectedMission)">{{ mTitle(selectedMission) }}</p>
             <div class="mb-3 guide-warn" v-if="guideWarn(selectedMission)">&#9888; {{ guideWarn(selectedMission) }}</div>
             <div class="mb-3 rc-note" v-if="rcNote(selectedMission)" v-html="rcNote(selectedMission)"></div>
-            <div class="mb-3" v-if="selectedMission.reqs">
-				<p class="h4">Requirements</p>
-					<div v-for="item in selectedMission.reqs">
-                        <p>{{reqs[item]}}</p>
-                    </div>
-			</div>
-            
-            
 			<div class="mb-3 guide" v-if="guide(selectedMission)">
 				<p class="h4">Recommended teams</p>
-				<p class="guide-src">Teams that win 2/2 on auto. Updated {{ guideUpdated() }} from <a href="https://swgohrote.com/" target="_blank">swgohrote.com</a>.</p>
+				<p class="guide-src">2/2 on auto. <a href="https://swgohrote.com/" target="_blank">swgohrote.com</a>, {{ guideUpdated() }}</p>
 				<p class="guide-note" v-if="guideNote(selectedMission)">{{ guideNote(selectedMission) }}</p>
 				<p v-if="!guide(selectedMission).length">No team rated 2/2 on auto yet. Check <a href="https://swgohrote.com/" target="_blank">swgohrote.com</a>.</p>
 				<table class="guide-table" v-if="guide(selectedMission).length">
-					<tr v-for="t in guide(selectedMission)">
+					<tr v-for="t in guide(selectedMission).slice(0, 4)">
 						<td class="text-left">
 							<b>{{ gShow(selectedMission, t, 'lead') }}</b>
 							<span v-if="gShow(selectedMission, t, 'with')"> + {{ gShow(selectedMission, t, 'with') }}</span>
@@ -78,6 +72,19 @@
 						</td>
 					</tr>
 				</table>
+				<details class="guide-more" v-if="guide(selectedMission).length > 4" v-bind:key="selectedMission.name">
+					<summary>{{ guide(selectedMission).length - 4 }} more teams</summary>
+					<table class="guide-table">
+						<tr v-for="t in guide(selectedMission).slice(4)">
+							<td class="text-left">
+								<b>{{ gShow(selectedMission, t, 'lead') }}</b>
+								<span v-if="gShow(selectedMission, t, 'with')"> + {{ gShow(selectedMission, t, 'with') }}</span>
+								<div v-if="t.how" class="guide-how">{{ t.how }}</div>
+								<div v-if="t.notes" class="guide-notes">{{ t.notes }}</div>
+							</td>
+						</tr>
+					</table>
+				</details>
 			</div>
 			<div class="mb-3" v-if="false">
 				<p  class="h4">Preferred teams</p>
@@ -166,9 +173,9 @@
 <script src="../js/vue.min.js"></script>
 <script src="../js/rote-units.js"></script>
 <script src="../js/rote-teams.js"></script>
-<script src="../js/roster-check.js"></script>
+<script src="../js/roster-check.js?v=20261224"></script>
 <script>window.GUIDE_PLANET = "mustafar";</script>
-<script src="../js/guide_data.js"></script>
+<script src="../js/guide_data.js?v=20261224"></script>
 <script src="../js/mustafar.js"></script>
 <!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-7G9QJXCBX4"></script>
