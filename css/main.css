@@ -108,6 +108,17 @@ text:hover {
 	cursor: pointer;
 	transition: all 0.5s ease;
 }
+/* Ring of Kafrene isn't a globe: draw it larger, still centred on the same spot */
+.mission[src$="planet_kafrene.png"] {
+	width: 7%;
+	margin: -1%;
+}
+/* on phones roster-check.js adds 12px of tap space around each icon */
+@media (max-width: 600px) {
+	.mission[src$="planet_kafrene.png"] {
+		margin: calc(-1% - 12px);
+	}
+}
 .mission:hover, .squad_fill:hover {
 	transform: scale(1.7);
 	transition: all 0.5s ease;
