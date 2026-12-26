@@ -200,7 +200,8 @@ const EDITS = {
   'haven:c1': { add: [[0, INQ_HAVEN], [2, SEE_HAVEN], [3, SEE_YODA_HAVEN], [99, SLKR_HAVEN]] }, 'haven:c2': { add: [[0, INQ_HAVEN], [2, SEE_HAVEN], [3, SEE_YODA_HAVEN], [99, SLKR_HAVEN]] }, 'haven:c6': { add: [[0, INQ_HAVEN], [2, SEE_HAVEN], [3, SEE_YODA_HAVEN], [99, SLKR_HAVEN]] },
   'mustafar:c1': { drop: [/dark trooper moff gideon/i, /emperor palpatine/i], top: /pirate king hondo/i },
   'lothal:c1': { top: /^jedi master mace windu/i, note: [[/^jedi master mace windu/i, 'Use this first: saves your Galactic Legends']] },
-  'lothal:c2': { top: /^ahsoka tano/i, note: [[/^ahsoka tano/i, 'Use this first: Ahsoka Tano carries leftover units']] },
+  'lothal:c2': { drop: [/^boss nass/i], top: /^ahsoka tano/i, note: [[/^ahsoka tano/i, 'No Gungans? Ahsoka Tano carries leftover units']],
+    add: [[0, { lead: 'Boss Nass', with: 'Jar Jar Binks, Captain Tarpals (omicron), Gungan Phalanx, Gungan Boomadier', how: '', prio: 1, notes: 'Guild tested: works really well. Use this first.' }]] },
   'vandor:c4': { add: [[0, { lead: 'Leia Organa', with: 'Admiral Raddus, R2-D2, Captain Drogan, R5-D4', how: '',
     notes: 'Guild tested: easy. Save Pirate King Hondo Ohnaka for Malachor.' }]] },
   'lothal:c6': { top: /^home one/i, note: [
