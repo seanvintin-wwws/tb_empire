@@ -109,6 +109,7 @@ The panels were cut to a line or two each because Sean stopped reading them. Thi
 
 ## mandalore:c6
 - Note: Remod for safety. FireFight's team (first below) won on full auto with no remodding, but it was close (Nov 2026).
+- 26 Dec 2026: yellow note replaced by a red "remodding suggested" warning at Sean's request: always a close call.
 - Dark Trooper Moff Gideon: Guild tested (FireFight, Nov 2026): won on full auto with no remodding, but only just. No Death Trooper (Peridea) needed.
 
 ## mandalore:c3
