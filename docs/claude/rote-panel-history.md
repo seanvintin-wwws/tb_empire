@@ -64,6 +64,9 @@ The panels were cut to a line or two each because Sean stopped reading them. Thi
 ## kashyyyk:c2
 - Note: Don't use Jedi Master Kenobi with Galactic Republic here: FireFight got only 1/2 on full auto (Nov 2026). Use one of the teams below.
 
+## lothal:c2
+- 26 Dec 2026: Boss Nass + Jar Jar Binks, Captain Tarpals (omicron), Gungan Phalanx, Gungan Boomadier (all Relic 9, 178,128 squad power) made the priority team: FireFight says it works really well here. Was "Ahsoka Tano: use this first".
+
 ## lothal:c3
 - Note: Bring Captain Rex here (he counts as Phoenix). He is free again in Phase 4 after Zeffo Clones in Phase 3 (FireFight, Nov 2026).
   Guild tested (FireFight, Nov 2026): 2/2 with Hera Syndulla lead, Captain Rex, Ezra Bridger, Kanan Jarrus and Garazeb "Zeb" Orrelios, all Relic 8, remodded, with the Lothal platoons full (6/6). The same team lost wave 2 on an earlier attempt, so wait for the platoons to fill.

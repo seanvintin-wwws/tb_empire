@@ -1468,10 +1468,17 @@ window.GUIDE = {
  "vandor:c6": [],
  "lothal:c2": [
   {
+   "lead": "Boss Nass",
+   "with": "Jar Jar Binks, Captain Tarpals (omicron), Gungan Phalanx, Gungan Boomadier",
+   "how": "",
+   "prio": 1,
+   "notes": "Guild tested: works really well. Use this first."
+  },
+  {
    "lead": "Ahsoka Tano",
    "with": "Any",
    "how": "",
-   "notes": "Use this first: Ahsoka Tano carries leftover units"
+   "notes": "No Gungans? Ahsoka Tano carries leftover units"
   },
   {
    "lead": "Leia",
@@ -1484,12 +1491,6 @@ window.GUIDE = {
    "with": "Padme, Snips, GK, CAT",
    "how": "",
    "notes": ""
-  },
-  {
-   "lead": "Boss Nass",
-   "with": "Gungans",
-   "how": "",
-   "notes": "Tarpals omi"
   },
   {
    "lead": "Omega",
