@@ -125,7 +125,6 @@ const NOTES = {
   'lothal:c3': 'Bring Captain Rex. If full auto fails, wait for full platoons and play wave 2 manually: Death Troopers first, then Stormtroopers, Grand Admiral Thrawn last (keep him stunned).',
   'zeffo:c3': 'Captain Rex is essential. Do Saw on Kashyyyk first, with the Vel team, so Captain Rex stays free.',
   'zeffo:c2': 'Do this one first on Zeffo, led by Rey or Ahsoka Tano.',
-  'mandalore:c6': 'Remod for safety: the first team won without it, but only just.',
   'zeffo:c6': 'Don\'t use Satele Shan with Jedi Knight Revan, Bastila Shan, Kyle Katarn and General Skywalker: heavy loss.',
   'tatooine:c4': 'Low priority: everyone already has Reva. Use your Inquisitors on the Dark Side missions.',
 };
@@ -135,6 +134,7 @@ const WARN = {
   'zeffo:c3': 'REMOD FIRST, Captain Rex above all (speed, health, protection). Wiped without it. One attempt per TB.',
   'mandalore:c3': 'REMOD YOUR MANDALORIANS FIRST. 1/2 without it, 2/2 with it.',
   'mandalore:c2': 'Using Rotta the Hutt? REMOD and WAIT FOR FULL PLATOONS first. Only 1/2 without them.',
+  'mandalore:c6': 'REMODDING SUGGESTED. Always a close call without it.',
   'zeffo:c2': 'REMODDING RECOMMENDED. Save Commander Ahsoka Tano for this mission: don\'t use her anywhere else this phase.',
   'dathomir:c8': 'REMOD FIRST, and bring Morgan Elsbeth. Lost with Nightsister Spirit in her place.',
 };
