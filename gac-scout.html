@@ -21,7 +21,7 @@ textarea{width:100%;height:80px;font:11px/1.3 ui-monospace,monospace;background:
 details{margin-top:14px}summary{cursor:pointer;color:#8cc8ff}
 </style></head><body>
 <h1>GAC Scout<span>+</span></h1>
-<p class="lead">Scout your Grand Arena opponent in one click on swgoh.gg. Version 3.12.0.</p>
+<p class="lead">Scout your Grand Arena opponent in one click on swgoh.gg. Version 3.13.0.</p>
 <div class="grid">
 <div class="f"><b>Counter odds</b><p>Your two GAC histories blended with swgoh.gg's counters page, matched to their exact defence squad when there's enough data, and adjusted for your relic levels.</p></div>
 <div class="f"><b>Battle plan</b><p>The best combination of your counters against the defences they usually set, never reusing a unit or anything on your defence.</p></div>
@@ -71,7 +71,7 @@ details{margin-top:14px}summary{cursor:pointer;color:#8cc8ff}
 <h2 id="how">How it works</h2>
 <ul class="note">
 <li><b>Battles</b>: both players' GAC histories on swgoh.gg (up to 8 seasons, same format), plus swgoh.gg's counters page for each defence. Exact-squad data is used where it has 20+ battles, otherwise any team with that leader. Format: Auto uses the GAC event running now, or their latest finished event between events.</li>
-<li><b>Est. for you</b>: swgoh.gg win rate (worth up to 30 battles) plus your two histories, ±4% per relic level vs their team (max ±12%). Data labels: solid 20+, some 6–19, thin 5 or fewer battles.</li>
+<li><b>Est. for you</b>: swgoh.gg win rate, lowered to what players really win first try (checked on 924 battles; lower again for thin data), worth up to 30 battles, plus your two histories and up to 3 relic levels' difference. Up to three of the riskiest battles name a team to hold back. Data labels: solid 20+, some 6–19, thin 5 or fewer battles.</li>
 <li><b>Battle plan</b>: up to 18 of their likely defences (or exactly the ones you ticked under Their actual defence); every combination of your top 4 counters for the 9 most likely, then the best free counter for the rest. No unit reused; nothing on Your defence used. Most banners = win chance × banners per win.</li>
 <li><b>Decision brief</b>: keep/remove/add (a swap needs +3 points, an equal or better meta hold % and 20+ battles behind its score), line-up by zone, datacrons (#N) and a short attack plan. <b>Defence as a package</b> sends each of their attack teams at the squad it beats most easily (Hungarian method, one attack per squad). The short view gives one line per squad: the hold % that decides it and whether the three sources agree (within 5 points). Known gaps are worked out too, but only kept in the export.</li>
 <li><b>Fill from my last round</b>: the squads, zones and fleet from your latest round on swgoh.gg. swgoh.gg lists a round once its event is over and only records defences that were attacked, so add anything missing.</li>
@@ -79,7 +79,7 @@ details{margin-top:14px}summary{cursor:pointer;color:#8cc8ff}
 <li><b>Three hold-% sources</b>, always exact squad, leader first: swgoh.gg GAC Insight (your league and division, whole league if under 150 battles; needs a swgoh.gg login; read slowly, your own defence first, and anything swgoh.gg throttles is listed in the export and filled in by the next scout), HotUtils (whole league, live datacrons; a daily copy kept on this site, or pasted) and the swgoh.gg squads page (all leagues). ⚠ marks a better lead order. Counters never come from HotUtils.</li>
 <li><b>Datacrons</b> (with Insight): a datacron counts for a squad by alignment (tier 3), faction (6) or a named character (9). Each of your defence squads gets one (character matches first), never shared and kept out of attacks; the rest go to attacks, then the suggested defence. Theirs go to their likely defences, then attack teams. Expired sets are left out. Thin splits fall back to all datacrons and say so.</li>
 <li><b>Omicrons</b>: GAC ones only. Their defences are assumed to have all they can take; yours use only the ones you have, and battles with ones you lack are removed where there are enough.</li>
-<li><b>Speed</b>: the fastest unit on each side, from swgoh.gg (mods included). Flagged at 30+ speed; it doesn't change the win %.</li>
+<li><b>Speed</b>: the fastest unit on each side, from swgoh.gg (mods included). Flagged at 30+ speed, or when their team averages 20+ more speed from mods per unit; neither changes the win %.</li>
 <li><b>Export</b> saves every tab plus JSON, with instructions for an AI; the short version suits free tiers. Upload the file rather than pasting.</li>
 <li><b>Can't see</b>: mods beyond speed, turn meter luck, defences nobody attacked, and the event in progress. Everything runs in your browser.</li>
 </ul>
@@ -87,7 +87,7 @@ details{margin-top:14px}summary{cursor:pointer;color:#8cc8ff}
 <h2>Where the numbers come from</h2>
 <ul class="note">
 <li>Battles from your GAC history and your opponent's (up to 8 seasons in the same format), plus swgoh.gg's GAC counters page for each of their defences.</li>
-<li><b>Est. for you</b> starts from the swgoh.gg win rate, adds the battles in your two histories, and is nudged up to ±12% for the relic gap between your counter and their defence. Each figure is labelled solid, some or thin data.</li>
+<li><b>Est. for you</b> starts from the swgoh.gg win rate, adds the battles in your two histories, and is nudged for the relic gap (about 4 points a level around 50%, less near the top) between your counter and their defence. Each figure is labelled solid, some or thin data.</li>
 <li>It runs on swgoh.gg itself and reads the same public pages you can open, from your own browser. Nothing is sent anywhere else. HotUtils' public league meta is copied to this site once a day so the tool can read it.</li>
 <li>The bookmark loads the tool's code from this site (GitHub Pages) each time you click it. The source is in the <a href="https://github.com/seanvintin-wwws/tb_empire/tree/main/tools/gac-scout" style="color:#8cc8ff">tools/gac-scout</a> folder of the repository.</li>
 <li>With swgoh.gg GAC Insight (sign in to swgoh.gg), datacrons are in the win %: both players' datacrons are read, and each number comes from this season's battles where each side had a datacron of the strength they can actually bring to that team. GAC omicrons count too: your opponent's defences are assumed to have every GAC omicron (worst case), and your defences use the ones you have. Mods aren't in the odds (only a speed warning), so treat them as a guide. For what to build on your own account, see <a href="https://ahnaldt101.com/swgoh/datacrons" style="color:#8cc8ff">AhnaldT101's datacron guide</a>.</li>

@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.12.0** (28 Dec 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.13.0** (28 Dec 2026).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,12 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.13.0 — 28 Dec 2026.** Accuracy release. Sean's goal: Kyber 1 in 2027.
+  - **Win estimates corrected** (`calWin`, `WIN_FIT`): swgoh.gg rates are higher than what players win first try (97% → 93%). Fitted on 924 real first attacks; see `tools/gac-scout/win-study/RESULTS.md`. Thin data and leader-only figures are lowered more. The relic nudge works on log-odds, so strong counters no longer all tie at 98%. "Top opportunities" now needs 90%+ (was 95%).
+  - **Hold back** (`holdBack`): up to three of the riskiest likely battles (under 90%) name a spare team, when there is one: 20+ battles, 50%+, no unit needed in another attack, on defence or in a suggested defence.
+  - **Speed mods** (`modGap`): flagged when their team averages 20+ more speed from mods per unit. Not in the win %. The 20 is a judgement, not fitted.
+  - **New season**: Insight asks for the latest season of the format that has battles (swgoh.gg's list was being misread). When that isn't the running season, expired datacrons are left out and the report says which season it is.
+  - **Defence import** (`takeImport`, `gacScoutPlus:import`): Claude can put his real defence from HotUtils into Scout+. See CLAUDE.md. It waits for a scout of the right opponent, format and account, and only a list marked `complete` gets the "matches the game" tick. No saved defence now shows as a warning, because the attack plan may use teams already set.
 - **v3.12.0 — 28 Dec 2026.** The rest of CodeRabbit's whole-code review (#68), at Sean's request. Each finding was checked against the code first.
   - **Datacron on two squads**: when the package check drops a swap, the datacron its outgoing squad would have freed is taken back and the other swaps are checked again (`loanFreed`, `packageSim`).
   - **Hold % at the right datacron strength**: datacrons can move once Insight's figures are in. Each reading now remembers its strength (`cd.dcBand`, `insKey`); a strength not read yet is read in the second pass (`low` / `high`), and until then the squad shows HotUtils or the squads page, never another strength's figure.

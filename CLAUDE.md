@@ -113,7 +113,7 @@ See `docs/claude/rote-next-updates.md`.
 ## GAC Scout+
 
 ### Files, build, tests
-- Edit the readable source `tools/gac-scout/scout_plus.js` (one big IIFE; `const VERSION` near the top; current main is 3.12.0). Bump VERSION for each release.
+- Edit the readable source `tools/gac-scout/scout_plus.js` (one big IIFE; `const VERSION` near the top; current main is 3.13.0). Bump VERSION for each release.
 - Build: `node tools/gac-scout/build.js` writes `js/gac-scout-plus.js` and `gac-scout.html`.
 - Tests: `node --test tools/gac-scout/test/scout.test.js`. `.github/workflows/gac-scout-tests.yml` runs them and the build on every pull request that touches `tools/gac-scout/`.
 - `.github/workflows/hotutils.yml` runs daily (19:23 UTC) and commits `data/hotutils/*.js` ("HotUtils meta for GAC Scout+" commits). Leave those commits alone.
@@ -123,6 +123,15 @@ See `docs/claude/rote-next-updates.md`.
 - Scout+ draws inside a shadow root: `document.getElementById('gac-scout-plus').shadowRoot`.
 - Before testing anything that changes Sean's saved defence (Fill, Clear, zones), back up `localStorage['gacScoutPlus:settings']`, restore it afterwards, and remove the overlay so the in-memory copy can't save over it.
 - Testing on another profile overwrites the saved report (`localStorage['gacScoutPlus:report']`); re-run his current opponent afterwards.
+
+### Getting his real defence into Scout+ (do this each round, before advice)
+HotUtils shows his full defence only while a round is live (afterwards, only squads that were attacked). In Chrome: read
+`hotutils.com/apps/gac?tab=overview` ("My defense"), then in a swgoh.gg tab set
+`localStorage['gacScoutPlus:import'] = JSON.stringify({ me: '456752632', opp: '<their ally code>', fmt: '3v3', complete: true, squads: [{ units: ['Leader', 'Unit', 'Unit'], zone: 'Front Top' }, …] })`
+and scout that opponent. List **every** ground squad he has placed, leader first, by in-game name or unit ID. `fmt` is the live
+round's format: `'3v3'` with 3 units a squad, `'5v5'` with 5. Set `complete: true` only if the number of squads matches what
+HotUtils shows in every ground zone; that gives the "matches the game" tick, anything else takes it off. The list waits until
+`me`, `opp` and `fmt` match the scout. If a name isn't recognised the whole list is refused and Scout+ says so.
 
 ### Design rules (Sean's)
 - The goal is **less time spent on the game**: cut manual input, make checking simpler, don't add things to read or do.
