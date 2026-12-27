@@ -912,3 +912,12 @@ test('speed mods: the gap is theirs minus yours per unit, and unknown when mods 
   assert.strictEqual(T.modGap(['A', 'B'], ['X', 'Z']), null);
   assert.ok(S);
 });
+
+test('a suggested defence that is also a hold-back team says so', () => {
+  const T = load(); const ids = ['H1', 'H2', 'H3']; const S = mkS(T, { mine: ids.map(id => unit(id)) });
+  S.metaSG = T.metaMap([[5000, 0.3, 55, ids]]); S.defCands = T.defenceCandidates(S); S.defPlan = S.defCands; S.review = null;
+  S.plan = [{ d: { lead: 'X', squad: ['X'] }, cleanup: { c: { squad: ids }, est: 0.7, n: 50 } }];
+  assert.match(T.viewDefPlan(), /Shares units with your hold-back team for their X/);
+  S.plan[0].cleanup = null;
+  assert.doesNotMatch(T.viewDefPlan(), /hold-back team/);
+});
