@@ -16,7 +16,7 @@ function load({ storage = {}, fetch, now } = {}) {
   const ctx = {
     __gacScoutTest: T, console, fetch, Date: FixedDate,
     location: { hostname: 'swgoh.gg', pathname: '/' },
-    localStorage: { getItem: k => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: k => ls.delete(k) },
+    localStorage: { getItem: k => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => { if (T.failWrites) throw new Error('full'); ls.set(k, String(v)); }, removeItem: k => ls.delete(k) },
     setTimeout, clearTimeout,
   };
   vm.runInNewContext(SRC, ctx);
@@ -221,7 +221,7 @@ test('HotUtils daily copy: feed rows are checked and trimmed', () => {
 test('zones are North / South / Trap, and old saved zone names are renamed', () => {
   const T = {}, ls = new Map([['gacScoutPlus:settings', JSON.stringify({ defZones: { 'A>B,C': 'Front top', 'D>E,F': 'Front bottom', 'G>H,I': 'Back' } })]]);
   vm.runInNewContext(SRC, { __gacScoutTest: T, console, location: { hostname: 'swgoh.gg', pathname: '/' }, setTimeout, clearTimeout,
-    localStorage: { getItem: k => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => ls.set(k, String(v)), removeItem: k => ls.delete(k) } });
+    localStorage: { getItem: k => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => { if (T.failWrites) throw new Error('full'); ls.set(k, String(v)); }, removeItem: k => ls.delete(k) } });
   assert.deepStrictEqual(plain(T.store.defZones), { 'A>B,C': 'North', 'D>E,F': 'South', 'G>H,I': 'Trap' });
   assert.ok(!/Front top|Front bottom/.test(SRC.replace(/\/\/.*$/gm, '').replace(/'Front top': 'North', 'Front bottom': 'South'/, '')), 'no old zone names left in the tool');
 });
@@ -868,19 +868,31 @@ test('Insight uses the latest season with battles (swgoh.gg sends a list) and ma
   assert.strictEqual(J.season, 'X_SEASON_87'); assert.strictEqual(J.old, false);
 });
 
-test('defence import: names are matched, zones mapped, and a list with anything unknown is refused', () => {
-  const imp = squads => ({ 'gacScoutPlus:import': JSON.stringify({ fmt: '3v3', opp: '222-222-222', squads }), 'gacScoutPlus:settings': JSON.stringify({ myDefenceByFmt: { '3v3': { ids: ['OLD'], squads: [['OLD']] } } }) });
-  let T = load({ storage: imp([{ units: ['Boushh (Leia Organa)', 'KRRSANTAN', 'Jabba the Hutt'], zone: 'Front Bot' }]) });
-  let S = mkS(T, { mine: [unit('BOUSHH'), unit('KRRSANTAN'), unit('JABBA')] });
-  T.setNames({ BOUSHH: 'Boushh (Leia Organa)', KRRSANTAN: 'Krrsantan', JABBA: 'Jabba the Hutt' });
-  assert.deepStrictEqual(plain(T.takeImport(S.me)), { fmt: '3v3', n: 1, opp: '222222222' });
+test('defence import: waits for the right scout, needs every name, and only a complete list is ticked as matching', () => {
+  const sq = ['Boushh (Leia Organa)', 'KRRSANTAN', 'Jabba the Hutt'];
+  const go = (o, storage = {}) => {
+    const T = load({ storage: { 'gacScoutPlus:import': JSON.stringify({ me: '111-111-111', opp: '222222222', fmt: '3v3', squads: [{ units: sq, zone: 'Front Bot' }], ...o }),
+      'gacScoutPlus:settings': JSON.stringify({ myDefenceByFmt: { '3v3': { ids: ['OLD'], squads: [['OLD']] } }, defConfirm: { opp: '222222222', fmt: '3v3', ev: 0, t: Date.now() } }), ...storage } });
+    mkS(T, { mine: [unit('BOUSHH'), unit('KRRSANTAN'), unit('JABBA')] });
+    T.setNames({ BOUSHH: 'Boushh (Leia Organa)', KRRSANTAN: 'Krrsantan', JABBA: 'Jabba the Hutt' });
+    return T;
+  };
+  const take = (T, opp = '222222222', fmt = '3v3') => plain(T.takeImport(T.getS().me, opp, fmt));
+  let T = go({ complete: true });
+  assert.strictEqual(take(T, '333333333'), null, 'another opponent: left waiting');
+  assert.strictEqual(take(T, '222222222', '5v5'), null, 'another format: left waiting');
+  assert.deepStrictEqual(take(T), { n: 1, complete: true });
   assert.deepStrictEqual(T.saved().myDefenceByFmt['3v3'].squads, [['BOUSHH', 'KRRSANTAN', 'JABBA']]);
   assert.strictEqual(T.saved().defZones[T.ldKey(['BOUSHH', 'KRRSANTAN', 'JABBA'])], 'South');
-  assert.strictEqual(T.takeImport(S.me), null, 'taken only once');
-  T = load({ storage: imp([{ units: ['Boushh (Leia Organa)', 'Nobody', 'Jabba the Hutt'] }]) });
-  S = mkS(T, { mine: [unit('BOUSHH'), unit('JABBA')] }); T.setNames({ BOUSHH: 'Boushh (Leia Organa)', JABBA: 'Jabba the Hutt' });
-  assert.match(T.takeImport(S.me).error, /Nobody/);
+  assert.strictEqual(T.defConfirmed(), true);
+  assert.strictEqual(take(T), null, 'used only once');
+  T = go({}); assert.strictEqual(take(T).complete, false);
+  assert.strictEqual(T.defConfirmed(), false, 'a part list also takes off an earlier tick');
+  T = go({ squads: [{ units: ['Boushh (Leia Organa)', 'Nobody', 'Jabba the Hutt'] }] });
+  assert.match(take(T).error, /Nobody/);
   assert.deepStrictEqual(plain(T.store.myDefenceByFmt['3v3'].squads), [['OLD']], 'the saved defence is unchanged');
+  T = go({ complete: true }); T.failWrites = true; take(T); T.failWrites = false;
+  assert.ok(take(T), 'if saving failed, the list is still there to try again');
 });
 
 test('hold back: the riskiest battle gets a spare team that shares no unit with the plan', () => {
@@ -888,7 +900,7 @@ test('hold back: the riskiest battle gets a spare team that shares no unit with 
   const c = (sq, est, n = 100) => ({ lead: sq[0], squad: sq, est, total: n, n: 0, own: true, myDc: null, estNo: null });
   const p1 = c(['A1', 'A2', 'A3'], 0.9), p2 = c(['B1', 'B2', 'B3'], 0.6);
   const d2 = { lead: 'Y', squad: ['Y'], likely: 1, counters: [p2, c(['C1', 'A2', 'C3'], 0.8), c(['D1', 'D2', 'D3'], 0.7), c(['E1', 'E2', 'E3'], 0.95, 5)] };
-  S.plan = [{ d: { lead: 'X', squad: ['X'], likely: 1, counters: [p1] }, pick: p1, est: 0.9 }, { d: d2, pick: p2, est: 0.6 }];
+  S.plan = [{ d: { lead: 'X', squad: ['X'], likely: 1, counters: [p1] }, pick: p1, est: 0.9 }, { d: d2, pick: p2, est: 0.6 }, { d: { lead: 'Z', squad: ['Z'], likely: 1, counters: [] }, pick: c(['Q1', 'Q2', 'Q3'], 0.5), est: 0.5 }];
   T.holdBack(S, new Set([...p1.squad, ...p2.squad]), new Set());
   assert.strictEqual(S.plan[1].cleanup.c.lead, 'D1', 'C needs a planned unit and E has 5 battles');
   assert.strictEqual(S.plan[0].cleanup, null);

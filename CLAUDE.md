@@ -127,9 +127,11 @@ See `docs/claude/rote-next-updates.md`.
 ### Getting his real defence into Scout+ (do this each round, before advice)
 HotUtils shows his full defence only while a round is live (afterwards, only squads that were attacked). In Chrome: read
 `hotutils.com/apps/gac?tab=overview` ("My defense"), then in a swgoh.gg tab set
-`localStorage['gacScoutPlus:import'] = JSON.stringify({ fmt: '3v3', opp: '<their ally code>', squads: [{ units: ['Leader', 'Unit', 'Unit'], zone: 'Front Top' }] })`
-and run the scout. In-game names or unit IDs work, leader first. Scout+ takes it once, saves it and ticks "matches the game"
-when `opp` is the opponent being scouted. If a name isn't recognised it refuses the whole list and says so.
+`localStorage['gacScoutPlus:import'] = JSON.stringify({ me: '456752632', opp: '<their ally code>', fmt: '3v3', complete: true, squads: [{ units: ['Leader', 'Unit', 'Unit'], zone: 'Front Top' }, …] })`
+and scout that opponent. List **every** ground squad he has placed, leader first, by in-game name or unit ID. `fmt` is the live
+round's format: `'3v3'` with 3 units a squad, `'5v5'` with 5. Set `complete: true` only if the number of squads matches what
+HotUtils shows in every ground zone; that gives the "matches the game" tick, anything else takes it off. The list waits until
+`me`, `opp` and `fmt` match the scout. If a name isn't recognised the whole list is refused and Scout+ says so.
 
 ### Design rules (Sean's)
 - The goal is **less time spent on the game**: cut manual input, make checking simpler, don't add things to read or do.

@@ -120,17 +120,18 @@
   }
   const myDefStore = fmt => (store.myDefenceByFmt || {})[fmt || (S && S.oppHist && S.oppHist.fmt) || '3v3'] || null;
   // A defence list left in localStorage 'gacScoutPlus:import' by a helper that read HotUtils' GAC overview (bookmarks can't
-  // run there): { fmt, opp (their ally code, optional), squads: [{ units: [names or ids, leader first], zone }] }.
-  // Taken once at the next scout and saved as your defence for that format. If anything in it isn't recognised, the whole
-  // list is refused and your saved defence stays as it was.
+  // run there): { me, fmt, opp (your and their ally codes), complete, squads: [{ units: [names or ids, leader first], zone }] }.
+  // Used only by a scout of that opponent in that format from that account; until then it waits. Saved as your defence for
+  // the format, and removed once that save has worked. If anything in it isn't recognised, the whole list is refused and
+  // your saved defence stays as it was. Only a list marked complete (every squad placed) counts as "matches the game".
   const IKEY = 'gacScoutPlus:import';
-  function takeImport(me) {
+  function takeImport(me, opp, fmt) {
     let j; try { j = JSON.parse(localStorage.getItem(IKEY) || 'null'); } catch (e) { j = null; }
-    if (!j || !alive()) return null;
-    try { localStorage.removeItem(IKEY); } catch (e) {}
+    if (!j || !alive() || j.fmt !== fmt || digits(j.me) !== me.ally || digits(j.opp) !== opp) return null;
+    const drop = () => { try { localStorage.removeItem(IKEY); } catch (e) {} };
     const n = x => String(x).toLowerCase().replace(/[^a-z0-9]/g, ''), by = {};
     Object.keys(NAME || {}).forEach(id => { by[n(id)] = by[n(id)] || id; }); Object.keys(NAME || {}).forEach(id => { by[n(NAME[id])] = id; });
-    const size = j.fmt === '5v5' ? 5 : j.fmt === '3v3' ? 3 : 0, bad = [], used = new Set(), squads = [], zones = {};
+    const size = fmt === '5v5' ? 5 : 3, bad = [], used = new Set(), squads = [], zones = {};
     const Z = { north: 'North', fronttop: 'North', south: 'South', frontbottom: 'South', frontbot: 'South', trap: 'Trap', back: 'Trap' };
     (Array.isArray(j.squads) ? j.squads : []).forEach(q => {
       const ids = (q && Array.isArray(q.units) ? q.units : []).map(u => { const id = by[n(u)]; if (!id || SHIP[id] || !me.units[id]) bad.push(String(u)); return id; });
@@ -138,20 +139,23 @@
       ids.forEach(id => { if (id && used.has(id)) bad.push(`${nm(id)} twice`); used.add(id); });
       squads.push(ids); if (Z[n(q && q.zone)]) zones[ldKey(ids.map(String))] = Z[n(q.zone)];
     });
-    if (!size || !squads.length || bad.length) return { error: `The imported defence wasn't used (${bad.slice(0, 3).map(esc).join(', ') || 'no squads or format in it'}). Your saved defence is unchanged.` };
-    (store.myDefenceByFmt = store.myDefenceByFmt || {})[j.fmt] = { ids: squads.flat(), squads, saved: new Date().toISOString() };
+    if (!squads.length || bad.length) { drop(); return { error: `The imported defence wasn't used (${bad.slice(0, 3).map(esc).join(', ') || 'no squads in it'}). Your saved defence is unchanged.` }; }
+    // the tick goes with the list: set for a complete one, taken off otherwise (it may be from an earlier list)
+    if (j.complete === true) store.defConfirm = { opp, fmt, ev: EVSTART || 0, t: Date.now() }; else delete store.defConfirm;
+    (store.myDefenceByFmt = store.myDefenceByFmt || {})[fmt] = { ids: squads.flat(), squads, saved: new Date().toISOString() };
     store.defZones = { ...(store.defZones || {}), ...zones };
-    save();
-    return { fmt: j.fmt, n: squads.length, opp: String(j.opp || '').replace(/\D/g, '') };
+    if (save()) drop();
+    return { n: squads.length, complete: j.complete === true };
   }
   // zones were called Front top / Front bottom / Back before v3.7.1: rename any saved ones
   if (store.defZones) { const RN = { 'Front top': 'North', 'Front bottom': 'South', Back: 'Trap' }; Object.keys(store.defZones).forEach(k => { if (RN[store.defZones[k]]) store.defZones[k] = RN[store.defZones[k]]; }); }
   const save = () => {
-    if (!alive()) return;
+    if (!alive()) return false;
     const put = () => localStorage.setItem(SKEY, JSON.stringify(store));
     try { put(); } catch (e) {
-      try { localStorage.removeItem(RKEY); localStorage.removeItem(GKEY); put(); } catch (e2) { console.warn('[GAC Scout+] could not save settings', e2); }
+      try { localStorage.removeItem(RKEY); localStorage.removeItem(GKEY); put(); } catch (e2) { console.warn('[GAC Scout+] could not save settings', e2); return false; }
     }
+    return true;
   };
   // caches keep the most recently used entries, and shrink further if the browser's storage for swgoh.gg is full
   const putCache = (key, obj, field, max) => {
@@ -945,11 +949,11 @@
   // blend their own history with swgoh.gg's counters page for one defence
   // With GAC Insight, each counter is read from battles where the attacker had a datacron like the one you'd bring
   // (none, level 1-5, or 6+ that works for that squad) against a defender with a datacron like theirs.
-  // swgoh.gg win rates are higher than what one player really gets with one try (3.13.0). Checked on 788 first attacks from
+  // swgoh.gg win rates are higher than what one player really gets with one try (3.13.0). Checked on 924 first attacks from
   // the GAC histories of FireFight, one opponent and everyone they fought: rates averaging 97% were won 93% of the time,
-  // 92% were won 84%, 84% were won 74%; under 70% they were about right. Fitted on log-odds, with a further cut when there
+  // 92% were won 83%, 84% were won 73%; under 70% they were about right. Fitted on log-odds, with a further cut when there
   // are under 100 battles or no figure for the exact squad (only its leader). Study: tools/gac-scout/win-study/RESULTS.md
-  const WIN_FIT = { battles: 788, b: [0.205, 0.658, -0.415, -0.422] };
+  const WIN_FIT = { battles: 924, b: [0.177, 0.657, -0.23, -0.482] };
   const calWin = (p, n, exact) => { const q = Math.min(0.995, Math.max(0.005, p)), b = WIN_FIT.b; return sigm(b[0] + b[1] * Math.log(q / (1 - q)) + (n < 100 ? b[2] : 0) + (exact ? 0 : b[3])); };
   function counters(S, defLead, defSquad, theirLv) {
     const { me, H, G } = S;
@@ -1213,18 +1217,20 @@
     return best;
   }
   // the riskiest likely battles get a second team to hold back in case the first attack fails: units no other planned
-  // attack or your defence needs, and no two held-back teams share a unit. Rated without a datacron, against a fresh team.
+  // attack, your defence or a suggested defence needs, and no two held-back teams share a unit. Rated without a datacron, against a fresh team.
   function holdBack(S, taken, blocked, max = 3) {
+    let left = max;
     const busy = new Set([...taken, ...blocked]);
     S.plan.forEach(p => { p.cleanup = null; if (p.backup) p.backup.c.squad.forEach(u => busy.add(u)); });
-    S.plan.filter(p => p.pick && !p.d.ships && !p.backup).map(p => ({ p, r: (p.d.likely ?? 1) * (1 - p.est) })).sort((a, b) => b.r - a.r).slice(0, max).forEach(({ p }) => {
+    S.plan.filter(p => p.pick && !p.d.ships && !p.backup && p.est < 0.9).map(p => ({ p, r: (p.d.likely ?? 1) * (1 - p.est) })).sort((a, b) => b.r - a.r).forEach(({ p }) => {
+      if (!left) return;
       let best = null;
       (p.d.counters || []).forEach(c => {
         if (c.lead === p.pick.lead || !c.own || c.squad.some(u => busy.has(u))) return;
         const o = !c.myDc ? { c, est: c.est, n: c.total } : c.estNo != null ? { c, est: c.estNo, n: c.gNoN + c.n } : null;
         if (o && o.n >= 20 && o.est >= 0.5 && (!best || o.est > best.est)) best = o;
       });
-      if (best) { p.cleanup = best; best.c.squad.forEach(u => busy.add(u)); }
+      if (best) { left--; p.cleanup = best; best.c.squad.forEach(u => busy.add(u)); }
     });
   }
   const cleanupH = p => (p.cleanup ? `<div class="sub">Hold back in case it fails: ${esc(p.cleanup.c.squad.map(nm).join(' / '))} (${pct(p.cleanup.est)} against a fresh team)</div>` : '');
@@ -1343,7 +1349,6 @@
     // a pick whose estimate leans on your datacron (rated with it, and without it clearly lower or unknown) gets a backup:
     // the best other owned counter whose win % doesn't need a datacron, using no unit from another battle or your defence
     S.plan.forEach(p => { p.backup = undefined; if (p.pick && p.dcX) p.backup = backupFor(p, taken, blocked); });
-    holdBack(S, taken, blocked);
     // suggested defence, kept clear of the attack plan, my placed defence and each other; a datacron goes to one team only
     const busy = new Set([...taken, ...blocked]);
     const busyDc = new Set([...S.myDcRes, ...takenDc]);
@@ -1374,6 +1379,11 @@
       loanFreed(S, (S.review = defReview()).swaps);
     } catch (e) { console.warn('[GAC Scout+] freed datacrons', e); }
     try { packageSim(S); } catch (e) { S.pkg = null; console.warn('[GAC Scout+] package', e); }
+    // last, so a team held back is never also one to put on defence: the squads being swapped in, or all the suggested ones
+    // while your defence isn't full yet
+    const slots = Object.entries(slotCounts().zones).filter(([z]) => z !== 'Fleet').reduce((a, [, n]) => a + n, 0) || 99;
+    const wanted = myDefSquads().length < slots ? S.defPlan : ((S.review && S.review.swaps) || []).map(x => x.in);
+    holdBack(S, [...taken, ...wanted.flatMap(c => c.squad)], blocked);
   }
 
   // ---------- run ----------
@@ -1408,9 +1418,8 @@
       if (oppHist.failed) return status(blockedMsg(`${esc(opp.name)}'s GAC history`), true);
       const myHist = await loadHistory(myAlly, oppHist.fmt);
       S = { me, opp, myHist, oppHist, G: {}, HU: null, INS: null, metaSG: {}, filter: 'own', rank: store.rank || 'odds', keepGL: store.keepGL !== false, autoFmt: !wantFmt, liveFmt: !!live };
-      const imp = takeImport(me), md = myDefStore(oppHist.fmt) || {};
+      const imp = takeImport(me, oppAlly, oppHist.fmt), md = myDefStore(oppHist.fmt) || {};
       S.importNote = imp && imp.error || '';
-      if (imp && imp.fmt === oppHist.fmt && imp.opp === oppAlly) setDefConfirmed(true); // read from the game's own round
       S.defSq = Array.isArray(md.squads) ? md.squads.map(q => [...q]) : chunk(md.ids || []);
       syncLocked();
       analyse(S);
@@ -1750,7 +1759,7 @@
     return ['## Read this first (instructions for an AI assistant)', '',
       `This is a GAC Scout+ report for Star Wars: Galaxy of Heroes Grand Arena (${S.oppHist.fmt}). It was made for ${me}, who is about to play ${opp}. Help ${me} choose a defence and plan attacks using ONLY the data in this report; say so when the report doesn't cover something.${compact ? ' This is the short version: fewer counters per defence and no full unit list.' : ''}`, '',
       'Where the numbers come from:',
-      `- ${lg ? `"${lg}"` : '"swgoh.gg Kyber Div N"'} = swgoh.gg GAC Insight: this season's battles in ${me}'s own league and division, for that exact squad, split by datacron strength and GAC omicrons. Best source when it has 50+ battles.`,
+      `- ${lg ? `"${lg}"` : '"swgoh.gg Kyber Div N"'} = swgoh.gg GAC Insight: ${S.INS && S.INS.sn ? `season ${S.INS.sn}` : 'this season'}'s battles${S.INS && S.INS.old ? ' (an earlier season: the running one has none yet for this format; expired datacrons left out)' : ''} in ${me}'s own league and division, for that exact squad, split by datacron strength and GAC omicrons. Best source when it has 50+ battles.`,
       '- "HotUtils <league>" = HotUtils defence hold %, whole league, this season, expired datacrons left out (loaded automatically from a daily copy, or pasted).',
       `- "${sgLabel()}" = the swgoh.gg squads page (https://swgoh.gg/gac/squads/?sort=percent), all leagues, this season.`,
       '- "in these histories" = battles from the two players\' own GAC histories; "you N/M" = ' + me + '\'s own record.',
