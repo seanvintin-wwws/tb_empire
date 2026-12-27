@@ -28,7 +28,8 @@
   function clearRoster() { RC.units = null; RC.name = ''; RC.planets = {}; RC.plans = {}; RC.failed = {}; RC.updated = ''; }
   function load(ally) {
     ally = String(ally || '').replace(/\D/g, '');
-    if (load.ctl) { load.ctl.abort(); load.ctl = null; }
+    if (load.ctl && load.ctl.abort) load.ctl.abort();
+    load.ctl = null;
     clearRoster(); RC.loading = false;
     if (ally.length !== 9) { RC.err = 'An ally code has 9 digits.'; return; }
     var ctl = load.ctl = typeof AbortController === 'function' ? new AbortController() : {};
@@ -69,22 +70,34 @@
   }
   function levelOk(u, T) { return u.ship ? u.stars >= 7 : !T.rel || u.relic >= T.rel; }
   function levelTxt(u, T) { return u.ship ? u.stars + '★, needs 7★' : (u.gear === 13 ? 'R' + u.relic : 'G' + u.gear) + ', needs R' + T.rel; }
+  // every way to fill a team whose slots allow more than one unit ("Ben Solo or Obi-Wan Kenobi"), first choice first,
+  // so the phase plan can give one team one of them and another team the other
+  function idSets(choices, first) {
+    var out = [[]];
+    choices.forEach(function (can) {
+      var next = [];
+      out.forEach(function (set) { can.forEach(function (id) { if (set.indexOf(id) < 0) next.push(set.concat(id)); }); });
+      out = next.slice(0, 12);
+    });
+    return out.length ? out : [first];
+  }
   // one team: every listed unit owned at the level asked (and with its omicron where the guide says so),
   // plus enough other qualifying units for its "any" slots
   function teamCheck(t, T) {
-    var short = [], ids = [];
+    var short = [], ids = [], choices = [];
     t.slots.forEach(function (s) {
-      var alts = s[0], omi = s[1] || 0, best = null, bestWhy = null;
+      var alts = s[0], omi = s[1] || 0, can = [], bestWhy = null;
       alts.forEach(function (id) {
         var u = RC.units[id], why = null;
         if (!u) why = 'not unlocked';
         else if (!levelOk(u, T)) why = levelTxt(u, T);
         else if (omi === 2 && !u.leadOmi) why = 'needs the leader omicron';
         else if (omi === 1 && !u.omi) why = 'needs its omicron';
-        if (!why && !best) best = id;
+        if (!why) can.push(id);
         if (why && (!bestWhy || (u && !bestWhy.u))) bestWhy = { id: id, why: why, u: !!u };
       });
-      if (best) ids.push(best); else short.push({ n: alts.map(uname).join(' or '), why: bestWhy ? bestWhy.why : 'not unlocked' });
+      var free = can.filter(function (id) { return ids.indexOf(id) < 0; });
+      if (can.length) { ids.push(free[0] || can[0]); choices.push(can); } else short.push({ n: alts.map(uname).join(' or '), why: bestWhy ? bestWhy.why : 'not unlocked' });
     });
     var flexNeed = (t.flex || []).reduce(function (a, f) { return a + f.n; }, 0), flexIds = [];
     if (flexNeed) {
@@ -95,7 +108,7 @@
         else flexIds = flexIds.concat(pool.slice(0, f.n));
       });
     }
-    return { name: t.label, ok: !short.length, own: !!t.own, prio: !!t.prio, short: short, ids: ids, flex: t.flex || [], flexIds: flexIds };
+    return { name: t.label, ok: !short.length, own: !!t.own, prio: !!t.prio, short: short, ids: ids, sets: short.length ? [ids] : idSets(choices, ids), flex: t.flex || [], flexIds: flexIds };
   }
   function missionCheck(m, planet) {
     if (!RC.units || !m || m.type === 'platoon' || m.type === 'deploy') return null;
@@ -181,7 +194,27 @@
       });
       pick[i] = null; go(i + 1, s);
     })(0, 0);
-    return { cut: cut, rows: items.map(function (it, i) { return { planet: it.planet, mission: it.mission, kind: it.kind, ready: it.opts.length > 0, team: best.pick[i] ? best.pick[i].name : '', pick: best.pick[i] || null }; }) };
+    return { cut: cut, rows: items.map(function (it, i) { return { planet: it.planet, mission: it.mission, kind: it.kind, ready: it.opts.length > 0, team: best.pick[i] ? best.pick[i].name : '', pick: best.pick[i] || null, opts: it.opts }; }) };
+  }
+  function flexN(o) { return o.flex.reduce(function (a, f) { return a + f.n; }, 0); }
+  // spare units for the open slots of several teams at once, no unit twice (matching with augmenting paths):
+  // { team index: [ids] }, or null when they can't all be filled
+  function shareOut(list, fixed) {
+    var slots = [], owner = {};
+    list.forEach(function (x, i) { x.opt.flex.forEach(function (f) {
+      var pool = Object.keys(RC.units).filter(function (id) { return !fixed[id] && fits(id, x.opt.T) && levelOk(RC.units[id], x.opt.T) && (!f.cat || (CAT[id] && CAT[id].cats.indexOf(f.cat) >= 0)); });
+      for (var k = 0; k < f.n; k++) slots.push({ team: i, pool: pool });
+    }); });
+    var place = function (s, seen) {
+      for (var i = 0; i < slots[s].pool.length; i++) {
+        var id = slots[s].pool[i]; if (seen[id]) continue; seen[id] = 1;
+        if (owner[id] == null || place(owner[id], seen)) { owner[id] = s; return true; }
+      }
+      return false;
+    };
+    for (var s = 0; s < slots.length; s++) if (!place(s, {})) return null;
+    var out = {}; Object.keys(owner).forEach(function (id) { var t = slots[owner[id]].team; (out[t] = out[t] || []).push(id); });
+    return out;
   }
   function plan(items) {
     // split into groups of missions whose teams share units; each group is solved on its own
@@ -191,16 +224,23 @@
     var groups = {}; for (var i = 0; i < n; i++) (groups[find(i)] = groups[find(i)] || []).push(items[i]);
     var rows = [], cut = false;
     Object.keys(groups).forEach(function (g) { var r = solve(groups[g]); cut = cut || r.cut; rows = rows.concat(r.rows); });
-    // "any unit" slots: give each chosen team spare units nobody else in the plan uses (fewest choices first)
-    var used = {}; rows.forEach(function (r) { if (r.pick) r.pick.ids.forEach(function (id) { used[id] = 1; }); });
-    rows.filter(function (r) { return r.pick && r.pick.flex.length; }).forEach(function (r) {
-      var T = r.pick.T, short = 0; r.flexIds = [];
-      r.pick.flex.forEach(function (f) {
-        var pool = Object.keys(RC.units).filter(function (id) { return !used[id] && fits(id, T) && levelOk(RC.units[id], T) && (!f.cat || (CAT[id] && CAT[id].cats.indexOf(f.cat) >= 0)); });
-        pool.slice(0, f.n).forEach(function (id) { used[id] = 1; r.flexIds.push(id); }); if (pool.length < f.n) short += f.n - pool.length;
+    // "any unit" slots: share the spare units out so that every chosen team is filled if there's a way to do it
+    // (Territory Point missions first). If a team can't be filled, another ready team for that mission is tried.
+    var fixed = {}; rows.forEach(function (r) { if (r.pick) r.pick.ids.forEach(function (id) { fixed[id] = 1; }); });
+    var done = [], fillers = {};
+    rows.filter(function (r) { return r.pick && r.pick.flex.length; })
+      .sort(function (a, b) { return (a.kind === 'special') - (b.kind === 'special') || flexN(a.pick) - flexN(b.pick); }).forEach(function (r) {
+        var mine = r.pick; r.flexIds = []; mine.ids.forEach(function (id) { delete fixed[id]; });
+        var opts = [mine].concat(r.opts.filter(function (o) { return o !== mine && !o.ids.some(function (id) { return fixed[id]; }); })), got = null, o;
+        for (var i = 0; i < opts.length && !got; i++) {
+          o = opts[i]; o.ids.forEach(function (id) { fixed[id] = 1; });
+          got = shareOut(done.concat([{ row: r, opt: o }]), fixed);
+          if (!got) o.ids.forEach(function (id) { delete fixed[id]; });
+        }
+        if (got) { r.pick = o; r.team = o.name; done.push({ row: r, opt: o }); fillers = got; }
+        else { r.pick = null; r.flexShort = 1; r.team = ''; }
       });
-      if (short) { r.flexShort = short; r.team = ''; }
-    });
+    done.forEach(function (d, i) { d.row.flexIds = fillers[i] || []; });
     return { rows: rows, cut: cut };
   }
   function planAll() {
@@ -215,7 +255,7 @@
         (d.missions || []).forEach(function (m) {
           var c = missionCheck(m, p); if (!c) return;
           items.push({ planet: p, mission: mlabel(m, c.kind), kind: c.kind,
-            opts: c.res.filter(function (r) { return r.ok; }).map(function (r) { return { name: (r.own ? 'your own lineup: ' : '') + r.name, own: r.own, prio: r.prio, ids: r.ids, flex: r.flex, T: c.T }; }) });
+            opts: [].concat.apply([], c.res.filter(function (r) { return r.ok; }).map(function (r) { return r.sets.map(function (ids) { return { name: (r.own ? 'your own lineup: ' : '') + r.name, own: r.own, prio: r.prio, ids: ids, flex: r.flex, T: c.T }; }); })) });
         });
       });
       if (!items.length) return;
@@ -254,7 +294,7 @@
     var on = openList(), set = on.length > 0;
     return dayButtons() + '<details class="rc-open" id="rc-mapopen"' + (mapBoxOpen ? ' open' : '') + '><summary>Planets open now: ' + (set ? esc(on.map(withTarget).join(', ')) : 'planning by phase') + '</summary>'
       + '<p class="rc-sub">Tick the planets your guild can fight on today.' + (set ? ' <a href="#" data-rc-reset="1">Back to planning by phase</a>' : '') + '</p>'
-      + PHASES.map(function (ph, i) { return '<div>' + (i + 1) + ': ' + ph.map(function (x) { return '<label class="rc-tick"><input type="checkbox" data-rc-open="' + x + '" data-rc-here="' + x + '"' + (on.indexOf(x) >= 0 ? ' checked' : '') + '> ' + esc(pname(x)) + '</label>'; }).join('') + '</div>'; }).join('') + '</details>';
+      + PHASES.map(function (ph, i) { return '<div>' + (i + 1) + ': ' + ph.map(function (x) { return '<label class="rc-tick"><input type="checkbox" data-rc-open="' + x + '" data-rc-map="1"' + (on.indexOf(x) >= 0 ? ' checked' : '') + '> ' + esc(pname(x)) + '</label>'; }).join('') + '</div>'; }).join('') + '</details>';
   }
   function saveOpen(o) { RC.open = o; try { localStorage.setItem(OPENKEY, JSON.stringify(o)); } catch (x) {} RC.plans = {}; if (RC.units) loadPlanets(); }
   document.addEventListener('toggle', function (e) { if (e.target && e.target.classList && e.target.classList.contains('rc-open')) { if (e.target.id === 'rc-mapopen') mapBoxOpen = e.target.open; else boxOpen = e.target.open; } }, true);
@@ -265,7 +305,7 @@
   document.addEventListener('click', function (e) { if (e.target && e.target.getAttribute && e.target.getAttribute('data-rc-reset')) { e.preventDefault(); saveOpen({}); } });
   document.addEventListener('change', function (e) {
     var b = e.target && e.target.getAttribute && e.target.getAttribute('data-rc-open'); if (!b) return;
-    var o = {}; shownOpen(e.target.getAttribute('data-rc-here') || b).forEach(function (k) { o[k] = true; });
+    var o = {}; (e.target.getAttribute('data-rc-map') ? openList() : shownOpen(e.target.getAttribute('data-rc-here') || b)).forEach(function (k) { o[k] = true; });
     if (e.target.checked) o[b] = true; else delete o[b];
     saveOpen(o);
   });
@@ -282,7 +322,7 @@
       var b = link.replace(/\.html$/, '');
       (DATA[link] ? Promise.resolve(DATA[link]) : planetData(link)).then(function (d) {
         if (!d) throw new Error('no data');
-        DATA[link] = d;
+        DATA[link] = d; Vue.delete(RC.failed, b);
         var ready = 0, own = 0, total = 0, kinds = {};
         (d.missions || []).forEach(function (m) { var c = missionCheck(m, b); if (c) { total++; if (c.ready) ready++; else if (c.own) own++; kinds[c.kind] = (kinds[c.kind] || 0) + 1; } });
         Vue.set(RC.planets, link, { ready: ready, own: own, total: total, kinds: kinds });
@@ -303,6 +343,9 @@
         var i = G ? G.indexOf(t) : -1, x = T && T.src === 'guide' && i >= 0 && T.teams[i] && T.teams[i].show;
         return x ? x[field] : t[field];
       },
+      // keyboard and screen-reader support for the mission icons: platoon and deployment icons open nothing
+      rcOpens: function (m) { return !!m && m.type !== 'platoon' && m.type !== 'deploy'; },
+      rcAlt: function (m) { if (!m) return ''; var x = String(m.name || '').match(/(\d+)$/), n = x ? ' ' + x[1] : ''; return m.type === 'platoon' ? 'Operation' + n : m.type === 'deploy' ? 'Deployment' : 'Mission' + n + ' (' + (m.type === 'usual' ? 'combat' : String(m.type || '').replace(/_/g, ' ')) + '): recommended teams'; },
       // mission name for panels where the icon alone doesn't say which fight it is (TITLE in tools/guide/build.js)
       mTitle: function (m) { return (window.GUIDE_TITLE && m && window.GUIDE_TITLE[String(window.GUIDE_PLANET || '') + ':' + m.name]) || ''; },
       rcClass: function (m) {
@@ -347,7 +390,7 @@
   // ---------- ally code box and styles ----------
   function ui() {
     var css = document.createElement('style');
-    css.textContent = 'img.mission.rc-ready{filter:drop-shadow(0 0 7px #3fb950) drop-shadow(0 0 3px #3fb950)}img.mission.rc-some{filter:drop-shadow(0 0 7px #d29922) drop-shadow(0 0 3px #d29922)}img.mission.rc-no{filter:drop-shadow(0 0 6px #f85149) grayscale(.5)}'
+    css.textContent = 'img.mission:focus{outline:none}img.mission:focus-visible,.topcorner:focus-visible{outline:3px solid #58a6ff;outline-offset:3px;border-radius:6px}img.mission.rc-ready{filter:drop-shadow(0 0 7px #3fb950) drop-shadow(0 0 3px #3fb950)}img.mission.rc-some{filter:drop-shadow(0 0 7px #d29922) drop-shadow(0 0 3px #d29922)}img.mission.rc-no{filter:drop-shadow(0 0 6px #f85149) grayscale(.5)}'
       + '#rc-box{position:fixed;bottom:10px;right:10px;z-index:50;background:rgba(10,14,24,.88);border:1px solid #33406a;border-radius:10px;padding:8px 10px;color:#dbe3f4;font:13px system-ui,sans-serif;text-align:left;max-width:300px}'
       + '#rc-box input:not([type=checkbox]){width:110px;background:#0d1322;color:#fff;border:1px solid #33406a;border-radius:6px;padding:3px 6px}#rc-box button{margin-left:4px;border-radius:6px;border:1px solid #1f6feb;background:#1f6feb;color:#fff;padding:3px 8px}#rc-box button.rc-clear{background:transparent;color:#8f9ab5;border-color:#33406a}'
       + '#rc-box .rc-msg{margin-top:5px;font-size:12px;color:#8f9ab5}.rc-yes{color:#3fb950;font-weight:700}.rc-some-t{color:#d29922;font-weight:700}.rc-x{color:#f85149;font-weight:700}.rc-list{text-align:left;padding-left:18px;margin:0}.rc-note p{margin:2px 0}[v-cloak]{display:none}.description img[style*="512px"]{max-width:100%;height:auto!important}.rc-sub{font-size:11px;color:#8f9ab5}'
@@ -367,6 +410,8 @@
         : RC.units ? esc(RC.name) + (RC.updated ? ' <span title="swgoh.gg roster sync">(swgoh.gg updated ' + esc(ago(RC.updated)) + ')</span>' : '') + ': <span class="rc-yes">green</span> = recommended team ready, ' + '<span class="rc-some-t">amber</span> = ' + (isMain() ? 'some missions, ' : 'your own lineup only, ') + '<span class="rc-x">red</span> = not ready.' : '';
       mapOpen.innerHTML = RC.units && isMain() ? mapOpenBox() : '';
     } } } });
+    // forgotten in another tab: forget it here too, so a lookup still running here can't save it again
+    window.addEventListener('storage', function (e) { if (e.key === KEY && !e.newValue && (RC.ally || load.ctl)) box.querySelector('#rc-clear').onclick(); });
     var saved = ''; try { saved = localStorage.getItem(KEY) || ''; } catch (e) {}
     if (saved) { inp.value = saved.replace(/(\d{3})(\d{3})(\d{3})/, '$1-$2-$3'); load(saved); }
   }

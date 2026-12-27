@@ -231,6 +231,19 @@ function parseTeam(g, key, req) {
     if (cw) { team.flex.push({ n: Math.max(1, 5 - team.slots.length - team.flex.reduce((a, f) => a + f.n, 0)), cat: cw }); return; }
     if (!add(tok, omi)) problems.push(key + ': unit not found: ' + tok + '  [' + team.label + ']');
   }
+  // omicrons the guide only mentions in its notes: "Omicron on Carth Onasi required", "Requires Finn Omicron", "Omi Wrecker".
+  // Not when the note says the omicron only helps or isn't needed.
+  (notes + '. ' + String(g.how || '')).split(/[.;]\s+|,\s*/).forEach(s => {
+    if (!/\bomi/i.test(s) || /\b(no|not|without|helps?|optional|unnecessary)\b/i.test(s)) return;
+    const near = w => new RegExp('\\b' + w + '\\w*\\s+(?:\\w+\\s+)?(?:lead(?:er)?\\s+)?omi|\\bomi\\w*\\s+(?:on\\s+)?(?:\\w+\\s+)?' + w, 'i').test(s);
+    const hit = team.slots.filter(sl => {
+      const words = new Set(sl.ids.flatMap(id => String((U[id] || {}).name || '').split(/[^A-Za-z]+/)).filter(w => w.length >= 4 && !/^(omicron|lead|leader|the|captain|commander|general|jedi|sith|master|knight|padawan|lord|darth|droid|trooper|dark|side|vision|grand|death|night|with|full|auto|easy)$/i.test(w)));
+      return [...words].some(near);
+    });
+    // "Finn omicron" means Finn, not Resistance Hero Finn: of several matches, the shortest name
+    const one = hit.sort((x, y) => nm(x.ids[0]).length - nm(y.ids[0]).length)[0];
+    if (one && !one.omi) one.omi = 1;
+  });
   // context fixes: Bad Batch Echo next to Tech/Hunter; Republic Y-wing with the Negotiator
   const has = id => team.slots.some(s => s.ids.includes(id));
   if (has('BADBATCHTECH')) team.slots.forEach(s => { if (s.ids[0] === 'CT210408') s.ids = ['BADBATCHECHO']; });

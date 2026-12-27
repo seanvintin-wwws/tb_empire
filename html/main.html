@@ -189,7 +189,8 @@
 		v-bind:class="[mission.name, rcClass(mission)]"
 		v-bind:src="'../media/planet_' +  mission.type + '.png'"
 		@mouseover="isMobile ? null : selectedMission = mission; seen = true" @mouseleave="seen = false"
-        v-on:click="window.open(mission.planetlink,'_self')"
+        v-on:click="window.open(mission.planetlink,'_self')" role="link" tabindex="0" v-bind:alt="(mission.planet || [mission.name]).join(' ')"
+        @keydown.enter="window.open(mission.planetlink,'_self')" @focus="selectedMission = mission; seen = true" @blur="seen = false"
         >
 		<!--v-click-outside="hide"-->
 		<div v-if="seen" class="description" v-bind:class="'desc_' + selectedMission.position">
@@ -203,8 +204,8 @@
 <div class="top-left"><a href="../index.html" style="color:#FFFFFF;"> <i class="fa fa-home fa-fw"></i>Home </a><br>
 <script src="../js/vue.min.js"></script>
 <script src="../js/rote-units.js"></script>
-<script src="../js/rote-teams.js?v=20261226b"></script>
-<script src="../js/roster-check.js?v=20261224b"></script>
+<script src="../js/rote-teams.js?v=20261228"></script>
+<script src="../js/roster-check.js?v=20261228"></script>
 <script src="../js/main.js"></script>
 <!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-7G9QJXCBX4"></script>
