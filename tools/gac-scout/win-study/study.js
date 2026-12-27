@@ -12,7 +12,7 @@
       if (/^CAPITAL/.test(b.def[0])) return; // no fleets
       const g = G[b.def[0] + '|' + (b.def.length > 3 ? '5v5' : '3v3')]; if (!g || !g.rows) return;
       let rs = g.rows.filter(z => z[4][0] === b.def[0] && key(z[4]) === key(b.def)); if (sum(rs, z => z[0]) < 20) rs = g.rows.filter(z => z[4][0] === b.def[0]);
-      let sm = rs.filter(z => key(z[3]) === key(b.att)), exact = 1; if (sum(sm, z => z[0]) < 20) { sm = rs.filter(z => z[3][0] === b.att[0]); exact = 0; }
+      let sm = rs.filter(z => z[3][0] === b.att[0] && key(z[3]) === key(b.att)), exact = 1; if (sum(sm, z => z[0]) < 20) { sm = rs.filter(z => z[3][0] === b.att[0]); exact = 0; }
       const n = sum(sm, z => z[0]); if (!n) return;
       rows.push({ k, p: (sum(sm, z => z[0] * z[1]) + 1) / (n + 2), n, exact, y: b.win ? 1 : 0 });
     });
