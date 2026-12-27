@@ -21,6 +21,7 @@ function load({ storage = {}, fetch, now } = {}) {
   };
   vm.runInNewContext(SRC, ctx);
   assert.ok(T.plan, 'test hooks were not exposed');
+  T.saved = () => JSON.parse(ls.get('gacScoutPlus:settings') || '{}');
   return T;
 }
 const plain = x => JSON.parse(JSON.stringify(x));
@@ -720,4 +721,125 @@ test('plan search weighs datacron choices with counter choices (a datacron goes 
   assert.strictEqual(R.best.pick[0], A); assert.strictEqual(R.best.dc[0], null, 'A goes without the datacron');
   assert.strictEqual(R.best.pick[1], B); assert.strictEqual(R.best.dc[1], dc, 'B gets it');
   assert.ok(R.nodes <= 2e6, 'search completes');
+});
+
+// ---------- 3.12.0: CodeRabbit's whole-code review (#68) ----------
+test('plan search never spends a datacron that does not help, and starts from the quick plan', () => {
+  const T = load();
+  const dc = { dc: { id: 'd1' } };
+  const c = { squad: ['A1'], est: 0.7, estNo: 0.75, myDc: dc, myDc2: null };
+  const val = (c, x) => (x ? c.est : c.estNo), alts = (c, busy) => [c.myDc].filter(x => x && !busy.has(x.dc.id)).concat([null]);
+  const R = T.searchPicks([[c]], [1], val, alts);
+  assert.strictEqual(R.best.dc[0], null);
+  assert.strictEqual(R.best.score, 0.75);
+});
+
+test('ticks for their actual defence only count in the format they were made in', () => {
+  const T = load();
+  const S = mkS(T);
+  T.setSeen(['O1']);
+  assert.deepStrictEqual([...T.seenSet()], ['O1']);
+  S.oppHist.fmt = '5v5';
+  assert.strictEqual(T.seenSet().size, 0, 'a 3v3 tick is ignored in 5v5');
+  S.oppHist.fmt = '3v3';
+  assert.strictEqual(T.seenSet().size, 1, 'and is still there for 3v3');
+});
+
+test('season of the next round comes from the running season, not from round 3', () => {
+  const T = load();
+  const now = Date.parse('2026-12-10T00:00:00Z');
+  const ev = (id, a, b) => ({ id, startTime: a, endTime: b });
+  const cfg = { activeEventId: 'e2', activeSeason: { id: 'CHAMPIONSHIPS_GRAND_ARENA_GA2_EVENT_SEASON_86', squadSize: 5, events: [ev('e1', '2026-12-01T00:00:00Z', '2026-12-08T00:00:00Z'), ev('e2', '2026-12-08T00:00:00Z', '2026-12-15T00:00:00Z')] } };
+  const last = { rn: 3, season: 86 };
+  assert.strictEqual(T.nextSeasonOf(cfg, last, '5v5', now), 86, 'round 3 of week 1: week 2 is the same season');
+  assert.strictEqual(T.nextSeasonOf(cfg, { rn: 3, season: 84 }, '5v5', now), 86, 'first event of a new season');
+  assert.strictEqual(T.nextSeasonOf(cfg, { rn: 3, season: 85 }, '3v3', now), -1, 'the other format is running');
+  assert.strictEqual(T.nextSeasonOf(cfg, last, '5v5', now + 30 * 864e5), -1, 'the season is over');
+  assert.strictEqual(T.nextSeasonOf(null, last, '5v5', now), -1, 'no config: the old rule');
+  assert.strictEqual(T.nextSeasonOf(null, { rn: 2, season: 86 }, '5v5', now), 86);
+});
+
+test('likely next round: round 3 of a mid-season event does not mark last round down as a new season', () => {
+  const T = load();
+  const S = mkS(T, { mine: [unit('M1')] });
+  const rounds = Array.from({ length: 9 }, () => ['A', 'B']);
+  S.oppHist = histOf(rounds); S.oppHist.fmt = '3v3';
+  S.oppHist.rounds.forEach((r, i) => { r.epoch = 1000 - Math.floor(i / 3); r.rn = 3 - (i % 3); r.season = 85; });
+  S.defs = [dOf('A', 1), dOf('B', 1)];
+  T.likelyModel(S); const before = S.defs[0].likely;
+  T.setCfg({ data: { activeSeason: { id: 'X_SEASON_85', squadSize: 3, events: [] } } });
+  T.likelyModel(S);
+  assert.ok(S.defs[0].likely > before, `${S.defs[0].likely} vs ${before}`);
+});
+
+test('Insight: a worker that slept through a new "slow down" waits that out too', async () => {
+  const T = load();
+  const I = { gap: 5, next: Date.now() + 30, until: 0 }, p = T.insPace(I);
+  const until = I.until = Date.now() + 120;
+  await p;
+  assert.ok(Date.now() >= until, 'no request inside the pause');
+});
+
+test('a replaced copy of the tool saves nothing', () => {
+  const T = load(); mkS(T);
+  T.store.x = 1; T.save();
+  assert.strictEqual(T.saved().x, 1);
+  T.replaced = true;
+  T.store.x = 2; T.save(); T.setSeen(['O1']);
+  assert.strictEqual(T.saved().x, 1, 'the newer copy\'s settings are left alone');
+});
+
+test('Insight figure matches the strength of the datacron a squad has now', () => {
+  const T = load();
+  const sq = ['A1', 'A2', 'A3'], key = T.ldKey(sq);
+  const S = mkS(T, { mine: sq.map(id => unit(id)) });
+  T.ALIGN.A1 = 'Light Side';
+  S.me.dcs = [{ id: 'd1', s: 1, lv: 3, f: false, ab: [{ i: 3, type: 2, id: '', name: 'Light Side' }] }]; // low strength
+  setDefence(S, [sq]);
+  S.metaSG = T.metaMap([[5000, 0.15, 55, sq]]);
+  // read when it was going to carry a high-strength datacron
+  const cd = { dcBand: 9, dc: ins(400, 0.40, 9), no: ins(400, 0.12, 0) };
+  S.INS = { league: 'KYBER', dn: 3, ctr: {}, cand: { [key]: cd } };
+  let c = T.defenceCandidates(S).find(x => x.onDef);
+  assert.strictEqual(c.dc.band, 3);
+  assert.notStrictEqual(c.meta.src, 'ins', 'the 40% for a stronger datacron is not shown as its own');
+  assert.strictEqual(c.meta.h, 0.15);
+  cd.low = ins(300, 0.21, 3);
+  c = T.defenceCandidates(S).find(x => x.onDef);
+  assert.strictEqual(c.meta.h, 0.21, 'the matching reading is used once it is in');
+  assert.strictEqual(T.insKey({ dcBand: 0 }, 0), 'dc'); assert.strictEqual(T.insKey({ dcBand: 0 }, 9), 'high'); assert.strictEqual(T.insKey({ dcBand: 6 }, 9), 'dc'); assert.strictEqual(T.insKey({ dcBand: 6 }, 0), 'no');
+});
+
+test('a datacron borrowed from a squad that stays on defence goes back', () => {
+  const T = load();
+  const A = ['A1', 'A2', 'A3'], B = ['B1', 'B2', 'B3'], X = ['X1', 'X2', 'X3'], Y = ['Y1', 'Y2', 'Y3'];
+  const S = mkS(T, { mine: [...A, ...B, ...X, ...Y].map(id => unit(id)) });
+  [...A, ...X].forEach(u => (T.CATS[u] = new Set(['Empire'])));
+  const d = dcOf('dA', 9, [fac('Empire')]);
+  S.me.dcs = [d];
+  setDefence(S, [A, B]);
+  const x = { squad: X, dc: { dc: d, band: 6 }, score: 0.5, eff: 0.4, useDc: false }, y = { squad: Y };
+  S.defPlan = [x, y]; S.myDefDc = { [T.ldKey(A)]: { dc: d, band: 6 } }; S.busyDc = new Set(['dA']);
+  const BX = { out: { squad: B }, in: x }, AY = { out: { squad: A }, in: y };
+  T.loanFreed(S, [BX, AY]);
+  assert.strictEqual(x.useDc, true, 'A is swapped out, so X may use its datacron');
+  T.loanFreed(S, [BX]);
+  assert.strictEqual(x.useDc, false, 'A stays, so it keeps its datacron');
+  assert.strictEqual(x.eff, 0.4);
+});
+
+test('HotUtils daily copy: rewritten when the numbers change or their date moves on a week', () => {
+  const { script, unchanged } = require('../hotutils-fetch.js');
+  const d = { mode: '3v3', league: 'KYBER', season: 85, asOf: '2026-12-01T00:00:00Z', rows: [[100, 0.2, 50, ['A']]] }, old = script(d);
+  assert.strictEqual(unchanged(old, { ...d, asOf: '2026-12-03T00:00:00Z' }), true);
+  assert.strictEqual(unchanged(old, { ...d, asOf: '2026-12-09T00:00:00Z' }), false);
+  assert.strictEqual(unchanged(old, { ...d, rows: [[101, 0.2, 50, ['A']]] }), false);
+});
+
+test('likely study: the held-out player does not feed the prior', () => {
+  const M = require('../likely-study/model.js');
+  const mk = (leads, id) => ({ ally: id, name: id, rounds: Array.from({ length: 9 }, (_, i) => ({ ep: 100 - i, rn: 1, season: 85, b: leads(i).map(L => ['D', L + ',x,y', 'Q,q,q', 0, 'W', 0, 0]) })) });
+  const players = [mk(() => ['A', 'B'], 'p1'), mk(i => (i % 2 ? ['A'] : ['B', 'C']), 'p2'), mk(i => (i % 3 ? ['A', 'C'] : ['B']), 'p3')].map(M.prep);
+  const at = base => M.looScore(players, {}, { w: 0.5, kappa: 0.5, qs: 0.5, base }, 1).s.brier;
+  assert.ok(Math.abs(at(0.1) - at(0.9)) < 1e-9, 'held-out scores do not depend on the full-data prior');
 });

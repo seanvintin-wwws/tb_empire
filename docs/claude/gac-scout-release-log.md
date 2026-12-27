@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.11.0** (4 Dec 2026). v3.11.1 in review (27 Dec 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.12.0** (28 Dec 2026).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,16 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.12.0 — 28 Dec 2026.** The rest of CodeRabbit's whole-code review (#68), at Sean's request. Each finding was checked against the code first.
+  - **Datacron on two squads**: when the package check drops a swap, the datacron its outgoing squad would have freed is taken back and the other swaps are checked again (`loanFreed`, `packageSim`).
+  - **Hold % at the right datacron strength**: datacrons can move once Insight's figures are in. Each reading now remembers its strength (`cd.dcBand`, `insKey`); a strength not read yet is read in the second pass (`low` / `high`), and until then the squad shows HotUtils or the squads page, never another strength's figure.
+  - **Missing omicrons** are now checked for squads already on defence too (up to one or two more Insight reads per such squad).
+  - **Their-defence ticks** are kept per format, and ticking or clearing re-rates your squads before planning.
+  - **Next round's season** comes from swgoh.gg's GAC config (`nextSeasonOf`): a season is three weekly events, so round 3 only ends it in the last one. The model did not need refitting, as CodeRabbit suggested: the study used swgoh.gg's own season labels.
+  - **Bookmark clicked twice**: the older copy stops reading pages and can't save over the newer one (`alive`). Insight waits re-check the shared pause after sleeping.
+  - **Plan search**: starts from a quick plan and skips pointless datacron choices, so 3.11.1's wider search stays fast.
+  - Also: zone ties use the later round; copy button fallback on the install page; `gac_scout.js`, study scripts (seed, retry, prior per fold); the HotUtils job asks for a Pages build on every run and fails visibly, and refreshes a copy whose date has moved on 7+ days.
+  - Not changed: `gac_scout.js` counting a draw or timeout as a win for the attacker (CodeRabbit marked it unverified; that old script isn't linked anywhere).
 - **v3.11.1 — 27 Dec 2026.** From CodeRabbit's whole-code review (#68), which Sean passed on: the attack plan's joint search now tries each counter with its first datacron, its second datacron or none (`searchPicks`, moved out of `plan`), instead of always handing the first free datacron to the first battle that wants it. Example: a datacron worth +1 point to one battle and +80 to another now goes to the second. Same 2-million-node limit and `planSearch.complete` reporting. Test added (38 tests).
 - **v3.11.0 — 4 Dec 2026.** From a review of nine AI critiques (Perplexity, Copilot, Gemini, others); Sean asked for the four items they and Claude agreed on.
   - **Defence tick**: "My saved defence matches what's set in game for this round" at the top of the Decision brief (both views), only when a defence is saved. Stored in `store.defConfirm` {opp, fmt, ev}; a new opponent or event needs a new tick; edits in Scout+ keep it. Unticked: the export marks the keep/remove/add review "Unverified", adds a Warnings line, and At a glance confidence drops. JSON `settings.defenceConfirmedThisRound`.

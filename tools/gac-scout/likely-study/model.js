@@ -50,8 +50,13 @@ var STUDY = (() => {
     const newSeason = P[0] && tgt.season !== P[0].season ? 1 : 0;
     const m = meta[L] || { pop: 0, hold: 0 };
     const last2 = P.slice(0, 2).some(r => r.set.has(L)) ? 1 : 0;
-    return [lg(clip(rec)), last, last * H, an ? attW / an : 0, dcLast, m.pop, m.hold, last * newSeason, rec, last2];
+    const f = [lg(clip(rec)), last, last * H, an ? attW / an : 0, dcLast, m.pop, m.hold, last * newSeason, rec, last2];
+    f.x = x; f.n = n; // kept so the shrinkage prior can be changed without rebuilding the row (withBase)
+    return f;
   }
+  // the same row with another shrinkage prior: only the two recent-share features use it
+  const withBase = (r, kappa, base) => { const rec = (r.f.x + kappa * base) / (r.f.n + kappa), f = r.f.slice(); f[0] = lg(clip(rec)); f[8] = rec; return { ...r, f }; };
+  const baseOf = R => { const w = R.reduce((a, r) => a + r.w, 0); return w ? R.reduce((a, r) => a + r.w * r.y, 0) / w : 0.5; };
   const NAMES = ['logit(recent share, shrunk)', 'set last round', 'set last round x steadiness', 'used on attack recently', 'ran a Lvl 9+/focused datacron on it last time', 'meta popularity', 'meta hold %', 'set last round x new season', 'recent share (linear)', 'set in either of last 2 rounds'];
 
   // rows: every leader they have set before, for each round with 4+ earlier rounds; negatives weighted by coverage
@@ -108,14 +113,18 @@ var STUDY = (() => {
 
   // leave-one-opponent-out: fit on everyone else, predict the held-out opponent
   function looScore(players, meta, prm, l2, mask, R0) {
-    const R = (R0 || rows(players, meta, prm)).map(r => (mask ? { ...r, f: r.f.map((v, i) => (mask.includes(i) ? v : 0)) } : r)), P = {};
-    players.forEach((_, pi) => { const tr = R.filter(r => r.pi !== pi); if (!tr.length) return; const b = fit(tr, l2); R.filter(r => r.pi === pi).forEach(r => (P[r.pi + '|' + r.ti + '|' + r.L] = pred(b, r.f))); });
+    const R = R0 || rows(players, meta, prm), P = {}, m = r => (mask ? { ...r, f: r.f.map((v, i) => (mask.includes(i) ? v : 0)) } : r);
+    players.forEach((_, pi) => {
+      const others = R.filter(r => r.pi !== pi); if (!others.length) return;
+      const base = baseOf(others), b = fit(others.map(r => m(withBase(r, prm.kappa, base))), l2); // the held-out player's results stay out of the prior too
+      R.filter(r => r.pi === pi).forEach(r => (P[r.pi + '|' + r.ti + '|' + r.L] = pred(b, m(withBase(r, prm.kappa, base)).f)));
+    });
     return { R, s: score(R, r => P[r.pi + '|' + r.ti + '|' + r.L] ?? 0.5) };
   }
 
   function run(raw, meta, opts = {}) {
     const players = raw.map(prep).filter(p => p.rs.length >= 8);
-    const base = (() => { const R = rows(players, meta, { w: 1, kappa: 0, qs: 1, base: 0.5 }); const s = R.reduce((a, r) => a + r.w * r.y, 0), w = R.reduce((a, r) => a + r.w, 0); return s / w; })();
+    const base = baseOf(rows(players, meta, { w: 1, kappa: 0.5, qs: 1, base: 0.5 }));
     const grid = [];
     for (const w of opts.ws || [0.5, 0.65, 0.8, 0.9]) for (const kappa of opts.kappas || [0.5, 2, 5]) for (const qs of opts.qss || [0.5, 1]) grid.push({ w, kappa, qs, base });
     const res = grid.map(prm => ({ prm, ...looScore(players, meta, prm, 1) })).sort((a, b) => a.s.logloss - b.s.logloss);
@@ -140,6 +149,6 @@ var STUDY = (() => {
     // hold smoothed toward the league average with 50 battles' weight, so a small sample can't look great
     const out = {}; Object.entries(L).forEach(([k, o]) => (out[k] = { pop: Math.log1p(o.n) / mx, hold: (o.hn + 50 * mh) / (o.n + 50) })); return out;
   }
-  return { prep, habit, feats, rows, fit, pred, score, run, metaFrom, NAMES, shareOld };
+  return { prep, habit, feats, rows, withBase, looScore, fit, pred, score, run, metaFrom, NAMES, shareOld };
 })();
 if (typeof module !== 'undefined') module.exports = STUDY;

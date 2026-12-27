@@ -12,7 +12,11 @@ opponents' pages (`collect.js`, run in a swgoh.gg tab, ~1 request per 1.3 s). Th
 - Target: the leader was seen on their defence that round. Histories only show defences that were attacked, so a
   "not set" from a round where few of their squads were seen counts only partly (weight = share of the board seen).
 - Logistic regression, one set of weights for everyone, scored by **leaving each player out** (fit on the other 44).
-- Scored on well-observed rounds (80%+ of the board seen).
+- Brier and log loss are scored on well-observed rounds (80%+ of the board seen). Recall uses every admitted round
+  (30%+ seen).
+- Fixed 28 Dec 2026, after these results: the shrinkage prior (0.66, the overall share) used to include the held-out
+  player, one of 45, so the held-out figures below are very slightly optimistic. `model.js` now works it out from the
+  other players only. The histories weren't kept, so the tables below haven't been re-run.
 
 **Grid (decay per round w, shrink kappa, older-season weight qs):** best w 0.5, kappa 0.5, qs 0.5.
 

@@ -19,6 +19,12 @@ function trim(j, mode, league) {
 }
 const script = d => `window.__gacScoutHU=window.__gacScoutHU||{};window.__gacScoutHU[${JSON.stringify(d.mode + '|' + d.league)}]=${JSON.stringify(d)};\n`;
 
+function unchanged(old, d) {
+  if (!old || !old.includes(JSON.stringify(d.rows)) || !old.includes(`"season":${d.season},`)) return false;
+  const was = Date.parse((old.match(/"asOf":"([^"]+)"/) || [])[1]);
+  return !(Date.parse(d.asOf) - was >= 7 * 864e5);
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   let ok = 0, changed = 0;
@@ -29,8 +35,9 @@ async function main() {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const d = trim(await r.json(), mode, league);
       const old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-      // only rewrite when the numbers changed, so an unchanged feed makes no commit
-      const same = old && old.includes(JSON.stringify(d.rows)) && old.includes(`"season":${d.season},`);
+      // only rewrite when the numbers changed, or their date moved on by a week (Scout+ stops using a copy dated over
+      // 45 days ago), so an unchanged feed rarely makes a commit
+      const same = unchanged(old, d);
       if (!same) { fs.writeFileSync(file, script(d)); changed++; }
       ok++;
       console.log(`${mode} ${league}: ${d.rows.length} squads, season ${d.season}${same ? ' (unchanged)' : ''}`);
@@ -41,4 +48,4 @@ async function main() {
   if (!ok) process.exit(1);
 }
 if (require.main === module) main();
-module.exports = { trim, script };
+module.exports = { trim, script, unchanged };
