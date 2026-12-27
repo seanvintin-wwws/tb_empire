@@ -32,3 +32,11 @@ Reviewers: Copilot, Gemini, Perplexity, Grok, ChatGPT. Prompt and a single 24 KB
 ## Confirmed fine
 - PHASES groupings (Copilot, ChatGPT).
 - Malachor unit names resolve correctly (Perplexity).
+
+## CodeRabbit whole-code review (#68), map findings (28 Dec 2026)
+- **Planner**: teams with "A or B" slots now offer every combination, so two teams can use one each (`idSets`). Open slots ("+1 any") are shared out across all chosen teams by matching (`shareOut`), points missions first; if a team still can't be filled, another ready team for that mission is tried. Before, the first team took the first spare units and a later team could be dropped.
+- **Omicrons the guide only mentions in its notes** ("Omicron on Carth Onasi required", "Omi Wrecker") are now requirements in `build_teams.js`. Notes saying it only helps, or isn't needed, are ignored. 23 teams changed.
+- Mission icons, planets and the close button work from the keyboard and have names for screen readers.
+- Ticking one planet on the main map saves only that planet; a planet that failed to load clears its error once it loads; forgetting the ally code also forgets it in other open tabs.
+- **Not done**: showing star requirements on the deployment icon. Sean had that box removed on purpose (12f6b1f).
+- Already fixed before this: the overview's `guideWarn` error.

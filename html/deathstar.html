@@ -45,13 +45,14 @@
 		v-bind:key="mission.name" 
 		v-bind:class="[mission.name, rcClass(mission)]"
 		v-bind:src="'../media/mission_' +  mission.type + '.png'"
-        @click="selectedMission = mission; seen = true"
+        @click="selectedMission = mission; seen = true" v-bind:alt="rcAlt(mission)" v-bind:role="rcOpens(mission) ? 'button' : null" v-bind:tabindex="rcOpens(mission) ? 0 : null"
+        @keydown.enter.prevent="selectedMission = mission; seen = true" @keydown.space.prevent="selectedMission = mission; seen = true"
 		>
 		<!--v-click-outside="hide"-->
 		<div v-if="seen && selectedMission.type !== 'platoon' && selectedMission.type !== 'deploy'" class="description" v-bind:class="'desc_' + selectedMission.position">
 			
             <div class="mb-3">
-            <h3><i class="fa fa-window-close fa-fw topcorner" @click="hide"></i></h3>
+            <h3><i class="fa fa-window-close fa-fw topcorner" @click="hide" role="button" tabindex="0" aria-label="Close" @keydown.enter.prevent="hide" @keydown.space.prevent="hide"></i></h3>
             </div>
             
             <p class="h4 mb-3" v-if="mTitle(selectedMission)">{{ mTitle(selectedMission) }}</p>
@@ -170,10 +171,10 @@
 <div class="top-left"><a href="main.html" style="color:#FFFFFF;"> <i class="fa fa-home fa-fw"></i>Full Map </a><br>
 <script src="../js/vue.min.js"></script>
 <script src="../js/rote-units.js"></script>
-<script src="../js/rote-teams.js?v=20261226b"></script>
-<script src="../js/roster-check.js?v=20261224b"></script>
+<script src="../js/rote-teams.js?v=20261228"></script>
+<script src="../js/roster-check.js?v=20261228"></script>
 <script>window.GUIDE_PLANET = "deathstar";</script>
-<script src="../js/guide_data.js?v=20261226b"></script>
+<script src="../js/guide_data.js?v=20261228"></script>
 <script src="../js/deathstar.js"></script>
 <!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-7G9QJXCBX4"></script>
