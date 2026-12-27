@@ -843,3 +843,60 @@ test('likely study: the held-out player does not feed the prior', () => {
   const at = base => M.looScore(players, {}, { w: 0.5, kappa: 0.5, qs: 0.5, base }, 1).s.brier;
   assert.ok(Math.abs(at(0.1) - at(0.9)) < 1e-9, 'held-out scores do not depend on the full-data prior');
 });
+
+// ---------- 3.13.0: accuracy ----------
+test('win rates are corrected to what players really win first try, and lower for thin or leader-only data', () => {
+  const T = load();
+  assert.ok(Math.abs(T.calWin(0.974, 500, true) - 0.93) < 0.015, String(T.calWin(0.974, 500, true)));
+  assert.ok(Math.abs(T.calWin(0.53, 500, true) - 0.57) < 0.02);
+  assert.ok(T.calWin(0.9, 50, true) < T.calWin(0.9, 500, true));
+  assert.ok(T.calWin(0.9, 500, false) < T.calWin(0.9, 500, true));
+  for (let p = 0.02; p < 0.98; p += 0.02) assert.ok(T.calWin(p + 0.02, 500, true) > T.calWin(p, 500, true), 'keeps the order');
+});
+
+test('Insight uses the latest season with battles (swgoh.gg sends a list) and marks an earlier season', async () => {
+  const cfg = { activeSeason: { id: 'X_SEASON_87', squadSize: 3, events: [] }, activeEventId: 'e', latestBattleSeasonIdsBySquadSize: [{ squadSize: 3, seasonId: 'X_SEASON_85' }, { squadSize: 5, seasonId: 'X_SEASON_86' }],
+    seasons: [{ id: 'X_SEASON_87', squadSize: 3 }, { id: 'X_SEASON_86', squadSize: 5 }, { id: 'X_SEASON_85', squadSize: 3 }] };
+  const urls = [];
+  const T = load({ fetch: async u => { urls.push(u); return { ok: true, status: 200, json: async () => ({ data: /config-data/.test(u) ? cfg : { battles: [] } }) }; } });
+  const I = await T.insightInit('3v3', { league: 'Kyber', division: 2 });
+  assert.strictEqual(I.season, 'X_SEASON_85'); assert.strictEqual(I.sn, 85); assert.strictEqual(I.old, true);
+  mkS(T); await T.insightSquad(I, ['A', 'B', 'C'], 0, ['none']);
+  assert.ok(urls.some(u => /season_id=X_SEASON_85/.test(u) && /exclude_expired_datacrons=true/.test(u)));
+  cfg.latestBattleSeasonIdsBySquadSize[0].seasonId = 'X_SEASON_87'; T.setCfg(null);
+  const J = await T.insightInit('3v3', { league: 'Kyber', division: 2 });
+  assert.strictEqual(J.season, 'X_SEASON_87'); assert.strictEqual(J.old, false);
+});
+
+test('defence import: names are matched, zones mapped, and a list with anything unknown is refused', () => {
+  const imp = squads => ({ 'gacScoutPlus:import': JSON.stringify({ fmt: '3v3', opp: '222-222-222', squads }), 'gacScoutPlus:settings': JSON.stringify({ myDefenceByFmt: { '3v3': { ids: ['OLD'], squads: [['OLD']] } } }) });
+  let T = load({ storage: imp([{ units: ['Boushh (Leia Organa)', 'KRRSANTAN', 'Jabba the Hutt'], zone: 'Front Bot' }]) });
+  let S = mkS(T, { mine: [unit('BOUSHH'), unit('KRRSANTAN'), unit('JABBA')] });
+  T.setNames({ BOUSHH: 'Boushh (Leia Organa)', KRRSANTAN: 'Krrsantan', JABBA: 'Jabba the Hutt' });
+  assert.deepStrictEqual(plain(T.takeImport(S.me)), { fmt: '3v3', n: 1, opp: '222222222' });
+  assert.deepStrictEqual(T.saved().myDefenceByFmt['3v3'].squads, [['BOUSHH', 'KRRSANTAN', 'JABBA']]);
+  assert.strictEqual(T.saved().defZones[T.ldKey(['BOUSHH', 'KRRSANTAN', 'JABBA'])], 'South');
+  assert.strictEqual(T.takeImport(S.me), null, 'taken only once');
+  T = load({ storage: imp([{ units: ['Boushh (Leia Organa)', 'Nobody', 'Jabba the Hutt'] }]) });
+  S = mkS(T, { mine: [unit('BOUSHH'), unit('JABBA')] }); T.setNames({ BOUSHH: 'Boushh (Leia Organa)', JABBA: 'Jabba the Hutt' });
+  assert.match(T.takeImport(S.me).error, /Nobody/);
+  assert.deepStrictEqual(plain(T.store.myDefenceByFmt['3v3'].squads), [['OLD']], 'the saved defence is unchanged');
+});
+
+test('hold back: the riskiest battle gets a spare team that shares no unit with the plan', () => {
+  const T = load(); const S = mkS(T);
+  const c = (sq, est, n = 100) => ({ lead: sq[0], squad: sq, est, total: n, n: 0, own: true, myDc: null, estNo: null });
+  const p1 = c(['A1', 'A2', 'A3'], 0.9), p2 = c(['B1', 'B2', 'B3'], 0.6);
+  const d2 = { lead: 'Y', squad: ['Y'], likely: 1, counters: [p2, c(['C1', 'A2', 'C3'], 0.8), c(['D1', 'D2', 'D3'], 0.7), c(['E1', 'E2', 'E3'], 0.95, 5)] };
+  S.plan = [{ d: { lead: 'X', squad: ['X'], likely: 1, counters: [p1] }, pick: p1, est: 0.9 }, { d: d2, pick: p2, est: 0.6 }];
+  T.holdBack(S, new Set([...p1.squad, ...p2.squad]), new Set());
+  assert.strictEqual(S.plan[1].cleanup.c.lead, 'D1', 'C needs a planned unit and E has 5 battles');
+  assert.strictEqual(S.plan[0].cleanup, null);
+});
+
+test('speed mods: the gap is theirs minus yours per unit, and unknown when mods are missing', () => {
+  const T = load(); const S = mkS(T, { mine: [unit('A', { ms: 80 }), unit('B', { ms: 60 })], theirs: [unit('X', { ms: 100 }), unit('Y', { ms: 90 }), unit('Z')] });
+  assert.strictEqual(T.modGap(['A', 'B'], ['X', 'Y']), 25);
+  assert.strictEqual(T.modGap(['A', 'B'], ['X', 'Z']), null);
+  assert.ok(S);
+});
