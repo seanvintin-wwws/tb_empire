@@ -43,7 +43,11 @@
       const d = await getDoc(r.h);
       const txt = d.querySelector('main').textContent.replace(/\s+/g, ' ');
       const vs = txt.match(/Round \d Round \d Round \d (.+?) vs (.+?) \d/);
-      const defHead = [...d.querySelectorAll('main *')].find(e => !e.children.length && new RegExp(`'s attacks / .*${oppName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'s defenses`).test(e.textContent));
+      // two headings: the owner's attacks first, the owner's defences second. With only one, its full text has to match
+      // (a name ending in the other player's name, or the same name, must not mix them up).
+      const heads = [...d.querySelectorAll('main *')].filter(e => !e.children.length && /'s attacks \/ .*'s defenses/.test(e.textContent));
+      const foeName = vs ? vs[2].trim() : '';
+      const defHead = heads.length >= 2 ? heads[1] : heads.find(e => e.textContent.replace(/\s+/g, ' ').trim() === `${foeName}'s attacks / ${oppName}'s defenses`);
       for (const card of d.querySelectorAll('.gac-counters-battle-summary')) {
         const s = {};
         card.querySelectorAll('.gac-counters-battle-summary__stat').forEach(st => {

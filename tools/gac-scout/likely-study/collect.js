@@ -2,7 +2,7 @@
 // in memory (window.__study.data), not localStorage. Throttled, sequential.
 (() => {
   if (window.__study && window.__study.running) return 'already running';
-  const ST = (window.__study = window.__study || { running: false, done: [], queue: [], seen: {}, log: [], errors: 0 }); ST.data = ST.data || {};
+  const ST = (window.__study = window.__study || { running: false, done: [], queue: [], seen: {}, log: [], errors: 0 }); ST.data = ST.data || {}; ST.failed = ST.failed || {};
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const GAP = 1300;
   let last = 0;
@@ -57,7 +57,7 @@
     for (const r of same.filter(x => seasons.includes(x.season))) {
       const d = await getDoc(r.h); if (!d) { ST.errors++; continue; }
       const p = parseRound(d, owner);
-      p.foes.filter(f => f !== ally).forEach(f => { if (!ST.seen[f]) { ST.seen[f] = 1; ST.queue.push(f); } });
+      p.foes.filter(f => f !== ally).forEach(f => { if (!ST.seen[f] && !ST.failed[f]) { ST.seen[f] = 1; ST.queue.push(f); } });
       rounds.push({ ep: r.ep, rn: r.rn, season: r.season, b: p.b });
       ST.status = `${owner}: ${rounds.length}/${same.filter(x => seasons.includes(x.season)).length}`;
     }
@@ -65,18 +65,22 @@
   };
   ST.run = async (seeds, target) => {
     ST.running = true;
-    seeds.forEach(s => { if (!ST.seen[s]) { ST.seen[s] = 1; ST.queue.push(s); } });
+    seeds.forEach(s => { delete ST.failed[s]; if (!ST.seen[s]) { ST.seen[s] = 1; ST.queue.push(s); } });
     while (ST.queue.length && ST.done.length < target && ST.running) {
       const a = ST.queue.shift();
       if (ST.data[a]) { if (!ST.done.includes(a)) ST.done.push(a); continue; }
       try {
         const p = await player(a);
-        if (p && p.rounds.length >= 8) { ST.data[a] = p; ST.done.push(a); ST.log.push(`${p.name} ${p.rounds.length}`); }
-        else ST.log.push(`skip ${a} ${p ? p.rounds.length : 'x'}`);
-      } catch (e) { ST.errors++; ST.log.push('err ' + a + ' ' + e.message); }
+        if (!p) { ST.failed[a] = 1; delete ST.seen[a]; ST.errors++; ST.log.push('failed ' + a); continue; } // ST.run([ally], n) tries it again
+        if (p.rounds.length >= 8) { ST.data[a] = p; ST.done.push(a); ST.log.push(`${p.name} ${p.rounds.length}`); }
+        else ST.log.push(`skip ${a} ${p.rounds.length}`);
+      } catch (e) { ST.failed[a] = 1; delete ST.seen[a]; ST.errors++; ST.log.push('err ' + a + ' ' + e.message); }
     }
     ST.running = false; ST.status = 'finished';
   };
-  ST.run([], 45);
+  // start from the player whose page this is (an existing queue just carries on)
+  const here = (location.pathname.match(/\/p\/(\d{9})\//) || [])[1];
+  if (!here && !ST.queue.length) return 'open a player page (swgoh.gg/p/<ally code>/) first, or call __study.run([ally codes], 45)';
+  ST.run(here ? [here] : [], 45);
   return 'started';
 })();

@@ -120,7 +120,7 @@ details{margin-top:14px}summary{cursor:pointer;color:#8cc8ff}
 <li>Made for ANZGC by FireFight.</li>
 </ul>
 <script>
-document.querySelectorAll('.copy').forEach(function(b){b.onclick=function(){var t=document.getElementById(b.dataset.for);t.select();try{navigator.clipboard.writeText(t.value).then(function(){b.textContent='Copied';});}catch(e){document.execCommand('copy');b.textContent='Copied';}};});
+document.querySelectorAll('.copy').forEach(function(b){b.onclick=function(){var t=document.getElementById(b.dataset.for);t.select();var old=function(){var ok=false;t.focus();t.select();try{ok=document.execCommand('copy');}catch(e){}b.textContent=ok?'Copied':'Not copied: select the text in the box and copy it';};try{navigator.clipboard.writeText(t.value).then(function(){b.textContent='Copied';},old);}catch(e){old();}};});
 </script>
 </body></html>
 `;
