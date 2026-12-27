@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.11.0** (4 Dec 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.11.0** (4 Dec 2026). v3.11.1 in review (27 Dec 2026).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,7 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.11.1 — 27 Dec 2026.** From CodeRabbit's whole-code review (#68), which Sean passed on: the attack plan's joint search now tries each counter with its first datacron, its second datacron or none (`searchPicks`, moved out of `plan`), instead of always handing the first free datacron to the first battle that wants it. Example: a datacron worth +1 point to one battle and +80 to another now goes to the second. Same 2-million-node limit and `planSearch.complete` reporting. Test added (38 tests).
 - **v3.11.0 — 4 Dec 2026.** From a review of nine AI critiques (Perplexity, Copilot, Gemini, others); Sean asked for the four items they and Claude agreed on.
   - **Defence tick**: "My saved defence matches what's set in game for this round" at the top of the Decision brief (both views), only when a defence is saved. Stored in `store.defConfirm` {opp, fmt, ev}; a new opponent or event needs a new tick; edits in Scout+ keep it. Unticked: the export marks the keep/remove/add review "Unverified", adds a Warnings line, and At a glance confidence drops. JSON `settings.defenceConfirmedThisRound`.
   - **History check** (`historyCheck`, export Warnings + JSON `historyCheck`): (1) squads on your defence in your latest recorded round that aren't in the saved list, only when the list was last changed before that round ended; (2) squads this plan gives a Lvl 9+ datacron that ran a lower one (or none) the last time they were attacked in your latest recorded event (skipped when that datacron's set has expired). swgoh.gg lists rounds only after the event ends, so this catches lists left over from an earlier event, not changes within an event. Live vs Valromar: flagged Maz Kanata (ran Lvl 3, planned #17 Lvl 9).

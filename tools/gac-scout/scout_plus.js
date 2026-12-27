@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.11.0';
+  const VERSION = '3.11.1';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -1133,6 +1133,36 @@
     return best;
   }
   const backupH = p => p.backup === undefined ? '' : `<div class="sub">Backup without a datacron: ${p.backup ? `${esc(p.backup.c.squad.map(nm).join(' / '))} ${pct(p.backup.est)} (${kNum(p.backup.n)} battles)` : 'none found'}</div>`;
+  // Branch and bound over counters AND their datacrons together (3.11.1: before this each counter always took its first
+  // free datacron, so a datacron that barely helped one battle could be used up while another battle needed it far more).
+  // opts[i]: counters to try for battle i; wts[i]: its weight; val(c, x): a counter's rating with datacron x (null = none);
+  // dcAlts(c, busy): datacron choices to try. Starts from `start` (a valid plan) and stops after 2 million nodes.
+  function searchPicks(opts, wts, val, dcAlts, start) {
+    const N = opts.length;
+    const ub = opts.map((o, i) => Math.max(0, ...o.map(c => Math.max(...dcAlts(c, new Set()).map(x => val(c, x))))) * wts[i]);
+    const tail = new Array(N + 1).fill(0);
+    for (let i = N - 1; i >= 0; i--) tail[i] = tail[i + 1] + ub[i];
+    let best = start || { score: -1, pick: new Array(N).fill(null), dc: new Array(N).fill(null) }, nodes = 0;
+    const used = new Set(), usedDc = new Set(), cur = [], curDc = [];
+    (function go(i, sc) {
+      if (sc + tail[i] <= best.score + 1e-9 || ++nodes > 2e6) return;
+      if (i === N) { best = { score: sc, pick: [...cur], dc: [...curDc] }; return; }
+      for (const c of opts[i]) {
+        if (c.squad.some(u => used.has(u))) continue;
+        c.squad.forEach(u => used.add(u));
+        for (const x of dcAlts(c, usedDc)) {
+          if (x) usedDc.add(x.dc.id);
+          cur.push(c); curDc.push(x);
+          go(i + 1, sc + val(c, x) * wts[i]);
+          cur.pop(); curDc.pop();
+          if (x) usedDc.delete(x.dc.id);
+        }
+        c.squad.forEach(u => used.delete(u));
+      }
+      cur.push(null); curDc.push(null); go(i + 1, sc); cur.pop(); curDc.pop();
+    })(0, 0);
+    return { best, nodes };
+  }
   function plan(S) {
     likelyModel(S); // again now the meta hold % has loaded
     assignDcs(S);
@@ -1141,6 +1171,8 @@
     const blocked = new Set([...S.locked, ...S.fleet]);
     // a counter's datacron: its first choice if free, else its second choice, else none (and the matching estimate)
     const pickDc = (c, busy) => (c.myDc && !busy.has(c.myDc.dc.id) ? c.myDc : c.myDc2 && !busy.has(c.myDc2.dc.id) ? c.myDc2 : null);
+    // every datacron choice for a counter in the joint search: its first choice, its second choice (each if free) or none
+    const dcAlts = (c, busy) => [c.myDc, c.myDc2].filter(x => x && !busy.has(x.dc.id)).concat([null]);
     const estX = (c, x) => (!c.myDc || x === c.myDc ? c.est : x && x === c.myDc2 && c.est2 != null ? c.est2 : c.estNo != null ? c.estNo : c.est);
     const val = (c, x = c.myDc) => (S.rank === 'banners' ? estX(c, x) * (c.avgBan || S.defaultBan) : estX(c, x));
     const seen = seenSet();
@@ -1155,12 +1187,8 @@
     // one-at-a-time plan.
     const opts = free.map((f, i) => f.slice(0, wt(defs[i]) >= 0.5 ? 7 : 4));
     const N = defs.length;
-    const cap = c => Math.max(val(c), c.myDc2 ? val(c, c.myDc2) : 0, val(c, null));
-    const ub = opts.map((o, i) => Math.max(0, ...o.map(cap)) * wt(defs[i]));
-    const tail = new Array(N + 1).fill(0);
-    for (let i = N - 1; i >= 0; i--) tail[i] = tail[i + 1] + ub[i];
     let best = { score: -1, pick: [], dc: [] };
-    const used = new Set(), usedDc = new Set(), cur = [], curDc = [];
+    const used = new Set(), usedDc = new Set();
     // starting point: one at a time, most likely first
     (() => {
       let sc = 0; const pk = [], dx = [];
@@ -1173,21 +1201,9 @@
       best = { score: sc, pick: pk, dc: dx };
       used.clear(); usedDc.clear();
     })();
-    let nodes = 0;
-    (function go(i, sc) {
-      if (sc + tail[i] <= best.score + 1e-9 || ++nodes > 2e6) return;
-      if (i === N) { best = { score: sc, pick: [...cur], dc: [...curDc] }; return; }
-      for (const c of opts[i]) {
-        if (c.squad.some(u => used.has(u))) continue;
-        const x = pickDc(c, usedDc);
-        c.squad.forEach(u => used.add(u)); if (x) usedDc.add(x.dc.id);
-        cur.push(c); curDc.push(x);
-        go(i + 1, sc + val(c, x) * wt(defs[i]));
-        cur.pop(); curDc.pop();
-        c.squad.forEach(u => used.delete(u)); if (x) usedDc.delete(x.dc.id);
-      }
-      cur.push(null); curDc.push(null); go(i + 1, sc); cur.pop(); curDc.pop();
-    })(0, 0);
+    const R = searchPicks(opts, defs.map(wt), val, dcAlts, best);
+    best = R.best;
+    const nodes = R.nodes;
     S.planSearch = { nodes, complete: nodes <= 2e6, defences: N, countersTried: opts.map(o => o.length) };
     const taken = new Set(best.pick.filter(Boolean).flatMap(c => c.squad));
     const takenDc = new Set(best.dc.filter(Boolean).map(x => x.dc.id));
@@ -2725,7 +2741,7 @@
       VERSION, store, gstore, SHIP, CAP, ALIGN, CATS, OMI, IMG,
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insightSquad, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
-      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, defenceCandidates, plan, defReview, packageSim, lastRoundDefence, staleDefence,
+      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, defenceCandidates, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
       speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, applySwap, effS, insEff, viewBrief, viewRoster, dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;

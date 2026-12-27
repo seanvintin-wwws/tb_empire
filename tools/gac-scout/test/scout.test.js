@@ -706,3 +706,18 @@ test('chance of a new team: share of their well-recorded rounds with a leader no
   assert.ok(v.lo < 0.3 && v.hi > 0.3);
   assert.match(T.noveltyLine(), /about 30%/);
 });
+
+test('plan search weighs datacron choices with counter choices (a datacron goes where it helps most)', () => {
+  const T = load();
+  const dc = { dc: { id: 'd1' } };
+  // two certain defences, different counters, one shared datacron: it barely helps A but makes B's counter work
+  const A = { lead: 'A1', squad: ['A1', 'A2', 'A3'], est: 0.81, estNo: 0.80, myDc: dc, myDc2: null };
+  const B = { lead: 'B1', squad: ['B1', 'B2', 'B3'], est: 0.90, estNo: 0.10, myDc: dc, myDc2: null };
+  const val = (c, x) => (x ? c.est : c.estNo);
+  const dcAlts = (c, busy) => [c.myDc, c.myDc2].filter(x => x && !busy.has(x.dc.id)).concat([null]);
+  const R = T.searchPicks([[A], [B]], [1, 1], val, dcAlts);
+  assert.ok(Math.abs(R.best.score - 1.70) < 1e-9, `best total ${R.best.score}`);
+  assert.strictEqual(R.best.pick[0], A); assert.strictEqual(R.best.dc[0], null, 'A goes without the datacron');
+  assert.strictEqual(R.best.pick[1], B); assert.strictEqual(R.best.dc[1], dc, 'B gets it');
+  assert.ok(R.nodes <= 2e6, 'search completes');
+});
