@@ -980,3 +980,16 @@ test('usual relic level: two Insight reads, kept, and a failed read is not', asy
   ok = false; assert.strictEqual(await T.relicUsual(I(), ['Q', 'R', 'S']), null);
   ok = true; assert.ok(await T.relicUsual(I(), ['Q', 'R', 'S']) > 6, 'read again next time');
 });
+
+test('Roster compare: speed mod counts and Galactic Legend speeds for both players', async () => {
+  const mod = (v, p = 48) => ({ character: 'GLX', primary_stat: { stat_id: p, value: 300000 }, secondary_stats: [{ stat_id: 5, value: v * 10000 }] });
+  const pl = (mods, spd) => ({ data: { name: 'P' }, mods, datacrons: [], units: [{ data: { base_id: 'GLX', combat_type: 1, gear_level: 13, relic_tier: 11, rarity: 7, power: 1, stats: { 5: spd }, is_galactic_legend: true } }] });
+  const T = load({ fetch: async u => ({ ok: true, status: 200, json: async () => (/111/.test(u) ? pl([mod(25), mod(24), mod(19), mod(5, 5)], 462) : pl([mod(30), mod(26), mod(20)], 566)) }) });
+  const S = mkS(T); T.setNames({ GLX: 'Legend X' });
+  S.me = await T.loadRoster('111111111'); S.opp = await T.loadRoster('222222222');
+  assert.deepStrictEqual(plain(S.me.modSpd), { m20: 2, m25: 1 }, 'a speed primary (arrow) does not count');
+  const h = T.viewRoster().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  assert.match(h, /Mods with \+25 speed or more 1 2 -1/); assert.match(h, /Mods with \+20 speed or more 2 3 -1/);
+  assert.match(h, /Legend X R9 · 462 R9 · 566/);
+  S.opp.modSpd = null; assert.doesNotMatch(T.viewRoster(), /\+25 speed/);
+});

@@ -153,6 +153,7 @@ HotUtils shows in every ground zone; that gives the "matches the game" tick, any
 - **Kill orders**: only from internet guides (matchup guides, videos, Reddit). Never work them out from unit kits. If none found, say so.
 - **Omicrons**: check the omicron's game mode matches (GAC / TB / TW / raid / conquest). Use swgoh.gg's ability report or grandmasterbot.com/omicrons. If unsure whether an opponent has a GAC omicron, assume they do.
 - Flag any counter or hold rate based on fewer than about 20 battles.
+- Don't ask him to paste HotBot's compare: relics, unit speeds and mods for both players are in https://swgoh.gg/api/player/<ally>/ (mod speed = secondary `stat_id` 5 / 10000).
 - When he says Scout+ has run and is open in Chrome, read its output first (`JSON.parse(localStorage.getItem('gacScoutPlus:report')).md`) instead of redoing the analysis.
 - "New opponent time" plus North/South screenshots = the **opponent's** visible defence, not his.
 - Unclear portrait: check the meta and his Scout+ export first; only ask if still unclear. Shorthand he uses: HFM = Maul (Hate-Fueled), PKHO = Pirate King Hondo Ohnaka, CAT = Commander Ahsoka Tano.

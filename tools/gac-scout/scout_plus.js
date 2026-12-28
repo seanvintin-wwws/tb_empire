@@ -288,6 +288,12 @@
       };
     });
     // speed each unit gets from its mods, to compare how well two teams are modded
+    // and how many mods have a big speed secondary, as in HotBot's compare (3.14.0)
+    const modSpd = { m20: 0, m25: 0 };
+    (j.mods || []).forEach(m => {
+      const s = (m.secondary_stats || []).find(x => x && x.stat_id === 5), v = s ? Math.floor((+s.value || 0) / 10000) : 0;
+      if (v >= 20) modSpd.m20++; if (v >= 25) modSpd.m25++;
+    });
     (j.mods || []).forEach(m => { const u = units[m.character]; if (u) [m.primary_stat, ...(m.secondary_stats || [])].forEach(x => { if (x && x.stat_id === 5) u.ms = (u.ms || 0) + (+x.value || 0) / 10000; }); });
     // datacrons: only the ability tiers they have reached (3 alignment, 6 faction, 9 character; focused ones have a character at every third tier)
     const dcs = (j.datacrons || []).map((x, i) => ({
@@ -296,7 +302,7 @@
         .filter(t => t.i <= (x.tier | 0) && t.type >= 2 && t.type <= 4),
     })).filter(x => x.lv > 0);
     const d = j.data || {};
-    return { ally, name: d.name || ally, gp: d.galactic_power || 0, cgp: d.character_galactic_power || 0, sgp: d.ship_galactic_power || 0, guild: d.guild_name || '', league: d.league_name || '', division: d.division_number | 0, units, dcs };
+    return { ally, name: d.name || ally, gp: d.galactic_power || 0, cgp: d.character_galactic_power || 0, sgp: d.ship_galactic_power || 0, guild: d.guild_name || '', league: d.league_name || '', division: d.division_number | 0, units, dcs, modSpd: (j.mods || []).length ? modSpd : null };
   }
 
   // ---------- datacrons: how much of a datacron actually works for a squad ----------
@@ -1781,6 +1787,8 @@
       historyCheck: (() => { try { const c = historyCheck(); return c ? { round: c.round, onDefenceThenNotInSavedList: c.missing, level9PlannedButRanLower: c.dcLow.map(d => ({ squad: d.sq, planned: dcNo(d.x.dc) + ' Lvl ' + d.x.dc.lv, ranLevel: d.ran, date: d.date })) } : null; } catch (e) { return null; } })(),
       newTeamChance: (() => { try { return novelty(); } catch (e) { return null; } })(),
       trackRecord: (() => { try { return trackRecord(); } catch (e) { return null; } })(),
+      rosterSpeed: { plus25Mods: { me: S.me.modSpd ? S.me.modSpd.m25 : null, them: S.opp.modSpd ? S.opp.modSpd.m25 : null }, plus20Mods: { me: S.me.modSpd ? S.me.modSpd.m20 : null, them: S.opp.modSpd ? S.opp.modSpd.m20 : null },
+        galacticLegends: [...new Set([...Object.values(S.me.units), ...Object.values(S.opp.units)].filter(u => u.gl).map(u => u.id))].map(id => ({ unit: nm(id), me: (S.me.units[id] || {}).spd || null, them: (S.opp.units[id] || {}).spd || null })) },
       rosterDatacrons: (() => { try { const d = dcStats(), f = x => ({ liveSets: x.live, level15: x.l15, level9plus: x.l9, level6plus: x.l6, level3plus: x.l3, level9plusFitLikelyTeams: x.fit9 }); return { note: "swgoh.gg doesn't show which datacron is placed on which team: level9plusFitLikelyTeams counts level 9+ datacrons whose character or faction tier matches a unit in a likely team (could be used); alignment tiers don't count", me: f(d.me), opp: f(d.opp) }; } catch (e) { return null; } })(),
       myDefence: ids(S.locked), myFleet: ids(S.fleet), theirDefenceTickedInGame: [...seenSet()],
       planSearch: S.planSearch ? { result: S.planSearch.complete ? 'best plan among the counters tried' : 'search limit reached: best plan found so far', nodes: S.planSearch.nodes, countersTriedPerDefence: S.planSearch.countersTried } : null,
@@ -2895,9 +2903,10 @@
     const ids = [...new Set([...Object.keys(me.units), ...Object.keys(op.units)])].map(id => ({ id, a: me.units[id], b: op.units[id] }))
       .sort((x, y) => Math.max(y.a?.power || 0, y.b?.power || 0) - Math.max(x.a?.power || 0, x.b?.power || 0));
     const gls = ids.filter(x => x.a?.gl || x.b?.gl);
+    const lvSpd = u => lv(u) + (u && u.spd ? ' · ' + u.spd : '');
     const behind = ids.filter(x => x.b && !x.b.ship && (!x.a || x.b.score - (x.a.score || 0) >= 3) && x.b.relic >= 5).slice(0, 15);
     return `<h2>Roster compare</h2><table class="cmp"><tr><th></th><th class="me">${esc(me.name)}</th><th class="opp">${esc(op.name)}</th><th>Diff</th></tr>
-      ${row('Galactic power', me.gp, op.gp)}${row('Character GP', me.cgp, op.cgp)}${row('Ship GP', me.sgp, op.sgp)}${row('Galactic Legends', a.gls, b.gls)}${row('Relic 10', a.r10, b.r10)}${row('Relic 9+', a.r9, b.r9)}${row('Relic 7+', a.r7, b.r7)}${row('Relic 5+', a.r5, b.r5)}${row('Zetas', a.zetas, b.zetas)}${row('Omicrons', a.omis, b.omis)}${row('7★ ships', a.ships7, b.ships7)}${(() => {
+      ${row('Galactic power', me.gp, op.gp)}${row('Character GP', me.cgp, op.cgp)}${row('Ship GP', me.sgp, op.sgp)}${row('Galactic Legends', a.gls, b.gls)}${row('Relic 10', a.r10, b.r10)}${row('Relic 9+', a.r9, b.r9)}${row('Relic 7+', a.r7, b.r7)}${row('Relic 5+', a.r5, b.r5)}${row('Zetas', a.zetas, b.zetas)}${row('Omicrons', a.omis, b.omis)}${row('7★ ships', a.ships7, b.ships7)}${me.modSpd && op.modSpd ? row('Mods with +25 speed or more', me.modSpd.m25, op.modSpd.m25) + row('Mods with +20 speed or more', me.modSpd.m20, op.modSpd.m20) : ''}${(() => {
         // its own section: a gap, a "Datacrons" subheading row (on the page it opens and closes the section, closed by
         // default and remembered in this browser), the total, then the level rows indented under it
         const d = dcStats(), x = d.me, y = d.opp;
@@ -2910,7 +2919,7 @@
           + rows.replace(/<tr( class="dcsub")?>/g, (m, c) => `<tr class="dcx${c ? ' dcsub' : ''}${hide}">`);
       })()}</table>
       <p class="sub dcx${EXPORTING || uiGet('rosterDc') ? '' : ' hide'}">swgoh.gg doesn't show which datacron is placed on which team, so the last row is "could be used": level 9+ datacrons whose character tier or faction tier matches a unit in a team that player is likely to use (yours: your defence, suggested defence and attack plan; theirs: their likely defences and main attack teams). Alignment tiers (Light Side / Dark Side) don't count, since they fit almost any team.</p>
-      <h2>Galactic Legends</h2><div class="gl">${gls.map(x => `<div>${esc(nm(x.id))}<span class="me">${lv(x.a)}</span><span class="opp">${lv(x.b)}</span></div>`).join('') || '<p class="sub">None.</p>'}</div>
+      <h2>Galactic Legends <small>(relic · speed)</small></h2><div class="gl">${gls.map(x => `<div>${esc(nm(x.id))}<span class="me">${lvSpd(x.a)}</span><span class="opp">${lvSpd(x.b)}</span></div>`).join('') || '<p class="sub">None.</p>'}</div>
       <h2>Their key units you're behind on</h2><div class="gl">${behind.map(x => `<div>${esc(nm(x.id))}<span class="me">${lv(x.a)}</span><span class="opp">${lv(x.b)}</span></div>`).join('') || '<p class="sub">Nothing major.</p>'}</div>
       ${COMPACT ? '' : (() => {
         // every unit, A to Z, characters and ships in their own drop-downs
@@ -2930,7 +2939,7 @@
       VERSION, store, gstore, SHIP, CAP, ALIGN, CATS, OMI, IMG,
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insightSquad, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
-      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, defenceCandidates, relLv, relShift, relHold, relicUsual, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
+      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, defenceCandidates, relLv, relShift, relHold, relicUsual, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
       speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, insPace, nextSeasonOf, loanFreed, myZones, insightInit, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;
