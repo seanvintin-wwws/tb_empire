@@ -1,3 +1,4 @@
+# Relic effect fit: see RESULTS.md. Needs numpy.
 import json,numpy as np
 D=json.load(open(__import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)),'data-5v5-s86.json')));lg=lambda w,n:np.log((w+.5)/(n-w+.5))
 P=[]
