@@ -113,7 +113,7 @@ See `docs/claude/rote-next-updates.md`.
 ## GAC Scout+
 
 ### Files, build, tests
-- Edit the readable source `tools/gac-scout/scout_plus.js` (one big IIFE; `const VERSION` near the top; current main is 3.13.0). Bump VERSION for each release.
+- Edit the readable source `tools/gac-scout/scout_plus.js` (one big IIFE; `const VERSION` near the top; current main is 3.13.1). Bump VERSION for each release.
 - Build: `node tools/gac-scout/build.js` writes `js/gac-scout-plus.js` and `gac-scout.html`.
 - Tests: `node --test tools/gac-scout/test/scout.test.js`. `.github/workflows/gac-scout-tests.yml` runs them and the build on every pull request that touches `tools/gac-scout/`.
 - `.github/workflows/hotutils.yml` runs daily (19:23 UTC) and commits `data/hotutils/*.js` ("HotUtils meta for GAC Scout+" commits). Leave those commits alone.
@@ -139,6 +139,7 @@ HotUtils shows in every ground zone; that gives the "matches the game" tick, any
 - The tool uses data only, not Sean's match experience. His lessons go in `docs/claude/`, not into the tool.
 - **Keep the auto-updating loader bookmark.** Non-negotiable.
 - He won't scroll to the bottom of the Decision brief. Warnings live in the export and saved report, not on screen. Anything taken off the screen must stay in the export.
+- **Screen vs export** (28 Dec 2026): he scouts, exports, and gives the export to Claude. On screen he uses the Decision brief, When they attack and Roster compare; the other tabs sit behind More. Simplify the screen freely, but never remove or shorten anything in the export.
 - Zones are **North / South / Trap** (plus Fleet) everywhere, never Front top / Front bottom / Back.
 
 ## GAC advice (if Sean asks in this repo)
@@ -153,7 +154,7 @@ HotUtils shows in every ground zone; that gives the "matches the game" tick, any
 - **Kill orders**: only from internet guides (matchup guides, videos, Reddit). Never work them out from unit kits. If none found, say so.
 - **Omicrons**: check the omicron's game mode matches (GAC / TB / TW / raid / conquest). Use swgoh.gg's ability report or grandmasterbot.com/omicrons. If unsure whether an opponent has a GAC omicron, assume they do.
 - Flag any counter or hold rate based on fewer than about 20 battles.
-- **HotBot compare**: keep using it each round (Sean, 28 Dec 2026). At the start of each round, give him the command ready to copy in its own code block, with the opponent's ally code filled in, digits only, no dashes: `/compare <their ally code>`. Set his paste against swgoh.gg's player data for both accounts (https://swgoh.gg/api/player/<ally>/, `data.last_updated`; mod speed = secondary `stat_id` 5 / 10000). Use the newer one: a higher GP, relic or mod count means later data. Say which was used and how old swgoh.gg's copy is. The compare has no hold %: weigh Insight, HotUtils and swgoh.gg squads for that (battle count, division, season, datacrons, omicrons, relics), then give one realistic figure and say why.
+- **HotBot compare**: keep using it each round (Sean, 28 Dec 2026). Run it for him when his Discord is open in Chrome (checked 28 Dec 2026): in the private chat with HotBot (`discord.com/channels/@me/961702273443061791`) type `/compare`, pick **/compare allycode**, enter the opponent's ally code (digits only) and press Enter; the image takes about a minute. Click it and zoom in to read it. **Only `/compare`**: never press Approve And Place, Place, Edit or Choose Datacrons there (they push to the game), never post in servers or message people. If Discord isn't open, give him `/compare allycode` and the ally code to run himself. Set it against swgoh.gg's player data for both accounts (https://swgoh.gg/api/player/<ally>/, `data.last_updated`; mod speed = secondary `stat_id` 5 / 10000). Use the newer one: a higher GP, relic or mod count means later data. Say which was used and how old swgoh.gg's copy is. The compare has no hold %: weigh Insight, HotUtils and swgoh.gg squads for that (battle count, division, season, datacrons, omicrons, relics), then give one realistic figure and say why.
 - When he says Scout+ has run and is open in Chrome, read its output first (`JSON.parse(localStorage.getItem('gacScoutPlus:report')).md`) instead of redoing the analysis.
 - "New opponent time" plus North/South screenshots = the **opponent's** visible defence, not his.
 - Unclear portrait: check the meta and his Scout+ export first; only ask if still unclear. Shorthand he uses: HFM = Maul (Hate-Fueled), PKHO = Pirate King Hondo Ohnaka, CAT = Commander Ahsoka Tano.
