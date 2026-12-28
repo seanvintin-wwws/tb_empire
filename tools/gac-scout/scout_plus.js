@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.13.0';
+  const VERSION = '3.13.1';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -192,7 +192,7 @@
   .x{margin-left:auto;background:none;border:0;color:#9aa6c0;font-size:20px}
   .status{padding:0 20px}.status span{display:block;margin-top:12px;color:#ffd166}.status .err{color:#ff7b72}
   nav{display:flex;gap:4px;flex-wrap:wrap;padding:12px 20px 0}nav button{background:#141b2e;color:#9aa6c0;border:1px solid #263050;border-radius:8px 8px 0 0;padding:8px 14px}
-  nav button.on{background:#1b2440;color:#fff;border-bottom-color:#1b2440}
+  nav button.on{background:#1b2440;color:#fff;border-bottom-color:#1b2440}nav .more{background:none;border-color:transparent}#exp{background:#238636;border-color:#238636;color:#fff;font-weight:700}
   main{padding:16px 20px 60px;max-width:none}h2{color:#8cc8ff;font-size:17px;margin:24px 0 8px}h3{color:#cfe3ff;font-size:14px;margin:14px 0 6px}
   .vs{display:flex;align-items:center;gap:16px}.vs b{display:block;font-size:18px}.vs small{color:#9aa6c0}.vs .v{color:#ffd166;font-weight:800}
   .sub{color:#8f9ab5;font-size:12px;margin:4px 0}.sub a,a.lnk{color:#8cc8ff}.warn{color:#ffb86b}.hu{color:#8cc8ff}label.confirm{display:block;margin:6px 0 10px;font-size:13px;cursor:pointer}label.confirm input{width:auto;padding:0;margin:0 6px 0 0;vertical-align:-2px;accent-color:#1f6feb}
@@ -1605,6 +1605,14 @@
 
   // ---------- rendering ----------
   const TABS = [['brief', 'Decision brief'], ['plan', 'Battle plan'], ['defs', 'Their defences & counters'], ['atts', 'Their attacks'], ['time', 'When they attack'], ['roster', 'Roster compare']];
+  // on screen (3.13.1): the three tabs Sean uses, the rest behind More. TABS above is the export's list and order: every
+  // tab stays in the export and saved report, whatever is showing here
+  const MAIN_TABS = ['brief', 'time', 'roster'];
+  const tabBar = tab => {
+    const open = !MAIN_TABS.includes(tab) || uiGet('moreTabs');
+    const btn = k => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${TABS.find(t => t[0] === k)[1]}</button>`;
+    return MAIN_TABS.map(btn).join('') + `<button data-more class="more" aria-expanded="${open}">More ${open ? '▾' : '▸'}</button>` + (open ? TABS.map(t => t[0]).filter(k => !MAIN_TABS.includes(k)).map(btn).join('') : '');
+  };
   const gpTxt = n => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n.toLocaleString());
   const chipU = (id, who) => {
     const u = (who === 'me' ? S.me : S.opp).units[id];
@@ -1656,8 +1664,10 @@
   const when = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   function show(tab) {
-    $('#tabs').innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('');
-    $('#tabs').querySelectorAll('button').forEach(b => (b.onclick = () => show(b.dataset.t)));
+    $('#tabs').innerHTML = tabBar(tab);
+    $('#tabs').querySelectorAll('[data-t]').forEach(b => (b.onclick = () => show(b.dataset.t)));
+    // closing More while one of its tabs is open goes back to the Decision brief
+    $('#tabs').querySelectorAll('[data-more]').forEach(b => (b.onclick = () => { const open = b.getAttribute('aria-expanded') === 'true'; uiSet('moreTabs', !open); show(open && !MAIN_TABS.includes(tab) ? 'brief' : tab); }));
     const body = VIEWS[tab]();
     $('#out').innerHTML = headH() + body;
     wire(tab);
@@ -2056,7 +2066,7 @@
     let hc = null; try { hc = historyCheck(); } catch (e) { console.warn('[GAC Scout+] history check', e); }
     if (!hc) return [];
     const W = [], sq = l => esc(l.map(nm).join(' / ')), rd = hc.round.foe ? `your round vs ${esc(hc.round.foe)}` : 'your latest recorded round';
-    if (hc.missing.length) W.push(`On your defence in ${rd} but not in your saved list: ${hc.missing.map(sq).join('; ')}. Your list was last changed before that round ended. If any of these are still set in game, add them under Your defence (Battle plan tab), or the plan may use their units in attack.`);
+    if (hc.missing.length) W.push(`On your defence in ${rd} but not in your saved list: ${hc.missing.map(sq).join('; ')}. Your list was last changed before that round ended. If any of these are still set in game, add them under Your defence (More ▸ Battle plan), or the plan may use their units in attack.`);
     hc.dcLow.forEach(d => W.push(`${sq(d.sq)} ran ${d.ran ? `a Lvl ${d.ran} datacron` : 'no datacron'} the last time it was attacked (${rd}). This plan gives it your ${dcNo(d.x.dc)} Lvl ${d.x.dc.lv} ${esc(setName(d.x.dc.s))}. If it's still on the lower one in game, the hold % here may be too high: move the datacron, or check the without-datacron figure.`));
     return W;
   };
@@ -2346,7 +2356,7 @@
     const zSort = (a, b) => (zOrder.indexOf(a) + 1 || 9) - (zOrder.indexOf(b) + 1 || 9);
     let h = `<h2>Decision brief</h2>`;
     const st = staleDefence();
-    if (st.length) h += `<p class="warn">⚠ Your saved defence looks out of date. ${st.join(' ')} Everything below depends on it. <button class="chip" data-act="filllast">Fill from my last round</button> then check it on the Battle plan tab.</p>`;
+    if (st.length) h += `<p class="warn">⚠ Your saved defence looks out of date. ${st.join(' ')} Everything below depends on it. <button class="chip" data-act="filllast">Fill from my last round</button> then check it under More ▸ Battle plan.</p>`;
     h += confirmH();
     const short = store.briefShort !== false; // Short is the default; Full once chosen (exports always use Full)
     if (!EXPORTING) h += `<div class="filters">View: <button class="chip ${short ? 'on' : ''}" data-brief="short">Short</button><button class="chip ${short ? '' : 'on'}" data-brief="full">Full</button></div>`;
@@ -2362,7 +2372,7 @@
     const dcNote = c => (c.onDef ? (c.dc ? `<div class="sub">suggested: your ${dcNo(c.dc.dc)} ${dcTxt(c.dc, '')}</div>` : '<div class="sub">no datacron</div>') : c.useDc && c.dc ? `<div class="sub">put your ${dcNo(c.dc.dc)} ${dcTxt(c.dc, '')} on it</div>` : c.dc ? '<div class="sub">rated without a datacron (yours is used elsewhere)</div>' : '<div class="sub">no datacron</div>');
     const row = (c, verdict, cls) => `<tr><td><b class="${cls}">${verdict}</b></td><td>${squadH(c.squad, 'me')}${dcNote(c)}${verdict === 'ADD' && c.hasGL ? '<div class="sub warn">puts a Galactic Legend on defence</div>' : ''}</td><td>${bar(effS(c))}</td><td>${srcF(c.sg)}</td><td>${srcF(c.hu)}</td><td>${srcF(insEff(c))}</td><td>${oppCheck(c) || '–'}</td></tr>`;
     h += `<h3>1. Your defence: keep, remove, add</h3>`;
-    if (!R.mine.length) h += `<p class="sub">No defence saved yet. Add your placed defence at the top of the Battle plan tab to get a keep/remove review. Best squads to set are under Suggested defence.</p>`;
+    if (!R.mine.length) h += `<p class="sub">No defence saved yet. Add your placed defence at the top of More ▸ Battle plan to get a keep/remove review. Best squads to set are under Suggested defence.</p>`;
     else {
       h += `<p class="sub">Score = a ranking guide, roughly an estimated hold against ${esc(opp)}: half the meta hold % (${S.INS ? insLabel('div') : S.HU ? 'HotUtils' : 'swgoh.gg'}), half how it does against the attack teams ${esc(opp)} uses. A squad is only swapped when the replacement scores at least 3 points higher, holds at least as well on every meta source the placed squad has (swgoh.gg squads, HotUtils, Insight from the same pool), the hold % driving its score has 20+ battles, and it doesn't lower the expected holds once their attackers are matched up (section 2). Keep Galactic Legends for attack: <b>${S.keepGL ? 'on' : 'off'}</b>.</p>
       <table class="stack"><tr><th></th><th>Squad</th><th>Score</th><th>${sgLabel()}</th><th>HotUtils</th><th>${S.INS ? insLabel('div') : 'Insight'}</th><th>Their main attackers${top2.length ? ` (${top2.map(a => esc(nm(a.lead))).join(', ')})` : ''}</th></tr>
@@ -2383,7 +2393,7 @@
       const rest = [...S.fleet].filter(u => !inF.has(u));
       const unset = R.mine.filter(c => !zs['@' + ldKey(c.squad)]).length;
       h += foldH('lineup', '3. Final line-up', `<p class="sub">Zones are the ones you set under Your defence; where none is set, the zone it was in the last time it was attacked. An added squad takes the zone of the one it replaces.</p>
-        ${unset ? `<p class="warn">${unset} squad${unset === 1 ? "'s" : "s'"} zone${unset === 1 ? ' is' : 's are'} guessed from history or unknown. Set the zone under Your defence (Battle plan tab) so this is exact.</p>` : ''}
+        ${unset ? `<p class="warn">${unset} squad${unset === 1 ? "'s" : "s'"} zone${unset === 1 ? ' is' : 's are'} guessed from history or unknown. Set the zone under Your defence (More ▸ Battle plan) so this is exact.</p>` : ''}
         <table class="stack"><tr><th>Zone</th><th>Squads</th></tr>${Object.entries(by).sort((a, b) => zSort(a[0], b[0])).map(([z, l]) => `<tr><td>${esc(z)}${sl.zones[z] ? ` <small>(${l.length} of at least ${sl.zones[z]})</small>` : ''}</td><td>${l.map(x => squadH(x.c.squad, 'me') + (x.src || x.sw ? `<div class="sub">${[x.sw ? 'added, takes the replaced squad\'s zone' : '', x.src].filter(Boolean).join(' · ')}</div>` : '')).join('')}</td></tr>`).join('')}
         ${fleets.map((f, i) => `<tr><td>Fleet ${i + 1}</td><td>${squadH(f, 'me')}<div class="sub">${esc(nm(f[0]))} with every saved ship that has flown with it on your defence. Which are starters and which are reinforcements isn't recorded: check in game.</div></td></tr>`).join('') || '<tr><td>Fleet</td><td><span class="sub">No fleet saved.</span></td></tr>'}
         ${rest.length ? `<tr><td>Fleet ?</td><td>${squadH(rest, 'me')}<div class="sub warn">Never seen with any of your capital ships on defence: place these yourself.</div></td></tr>` : ''}</table>`);
@@ -2491,7 +2501,7 @@
   }
   // the short Decision brief: one line per defence squad, the swaps, expected holds and the short attack plan
   function briefShort(R, top2, zs) {
-    if (!R.mine.length) return `<p class="warn">No ${S.oppHist.fmt} defence saved, so the attack plan below may use teams you've already set. Press <b>Fill from my last round</b> under Your defence (Battle plan tab).</p>` + attackShortH();
+    if (!R.mine.length) return `<p class="warn">No ${S.oppHist.fmt} defence saved, so the attack plan below may use teams you've already set. Press <b>Fill from my last round</b> under Your defence (More ▸ Battle plan).</p>` + attackShortH();
     const decM = c => (!c.onDef && c.dc && c.useDc !== true && c.no ? c.no.meta : c.meta);
     const srcName = m => (m.src === 'ins' ? insLabel(m.scope) : m.src === 'hu' ? 'HotUtils' : 'swgoh.gg');
     // the three hold % side by side (swgoh.gg's all-league page usually sits a few points lower than your league, so
@@ -2641,13 +2651,15 @@
     return h;
   }
 
-  function viewAtts() {
-    if (!S.atts.length) return '<p class="warn">No attack history found.</p>';
-    return `<h2>Their attacks: what to put on defence</h2><p class="sub">Defences that beat their main attackers are the ones to set. Your levels are shown in green. The Suggested defence on the Battle plan tab turns this into a list.</p>
-      <table class="stack"><tr><th>Their attack team</th><th>Wins</th><th>Lost to (set these)</th><th>Beat</th></tr>${S.atts.map(a => `<tr>
+  const attTable = list => `<table class="stack"><tr><th>Their attack team</th><th>Wins</th><th>Lost to (set these)</th><th>Beat</th></tr>${list.map(a => `<tr>
       <td>${squadH(top(a.squads, 1)[0][0].split(','), 'opp')}${dcLine(S.dcAtt, a.lead)}</td><td>${bar(a.w / a.n, `${a.w}/${a.n}`)}</td>
       <td>${top(a.lostTo).map(([k, n]) => squadH(k.split(','), 'me') + ` <small>×${n}</small>`).join('') || '–'}</td>
       <td>${top(a.beat).map(([id, n]) => `${esc(nm(id))} <small>×${n}</small>`).join('<br>') || '–'}</td></tr>`).join('')}</table>`;
+  // on screen their 8 most used attack teams, the rest in a drop-down; the export always has them all in one table
+  function viewAtts() {
+    if (!S.atts.length) return '<p class="warn">No attack history found.</p>';
+    return `<h2>Their attacks: what to put on defence</h2><p class="sub">Defences that beat their main attackers are the ones to set. Your levels are shown in green. The Suggested defence on the Battle plan tab turns this into a list.</p>
+      ${EXPORTING ? attTable(S.atts) : attTable(S.atts.slice(0, 8)) + (S.atts.length > 8 ? foldH('attsRest', `${S.atts.length - 8} more attack teams`, attTable(S.atts.slice(8))) : '')}`;
   }
 
   // round-by-round report
@@ -2881,7 +2893,7 @@
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insightSquad, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
       ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, defenceCandidates, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
-      speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, insPace, nextSeasonOf, loanFreed, myZones, insightInit, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
+      speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, insPace, nextSeasonOf, loanFreed, myZones, insightInit, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, viewAtts, tabBar, TABS, setExporting: x => (EXPORTING = x), dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;
   }

@@ -113,7 +113,7 @@ See `docs/claude/rote-next-updates.md`.
 ## GAC Scout+
 
 ### Files, build, tests
-- Edit the readable source `tools/gac-scout/scout_plus.js` (one big IIFE; `const VERSION` near the top; current main is 3.13.0). Bump VERSION for each release.
+- Edit the readable source `tools/gac-scout/scout_plus.js` (one big IIFE; `const VERSION` near the top; current main is 3.13.1). Bump VERSION for each release.
 - Build: `node tools/gac-scout/build.js` writes `js/gac-scout-plus.js` and `gac-scout.html`.
 - Tests: `node --test tools/gac-scout/test/scout.test.js`. `.github/workflows/gac-scout-tests.yml` runs them and the build on every pull request that touches `tools/gac-scout/`.
 - `.github/workflows/hotutils.yml` runs daily (19:23 UTC) and commits `data/hotutils/*.js` ("HotUtils meta for GAC Scout+" commits). Leave those commits alone.
@@ -139,6 +139,7 @@ HotUtils shows in every ground zone; that gives the "matches the game" tick, any
 - The tool uses data only, not Sean's match experience. His lessons go in `docs/claude/`, not into the tool.
 - **Keep the auto-updating loader bookmark.** Non-negotiable.
 - He won't scroll to the bottom of the Decision brief. Warnings live in the export and saved report, not on screen. Anything taken off the screen must stay in the export.
+- **Screen vs export** (28 Dec 2026): he scouts, exports, and gives the export to Claude. On screen he uses the Decision brief, When they attack and Roster compare; the other tabs sit behind More. Simplify the screen freely, but never remove or shorten anything in the export.
 - Zones are **North / South / Trap** (plus Fleet) everywhere, never Front top / Front bottom / Back.
 
 ## GAC advice (if Sean asks in this repo)
