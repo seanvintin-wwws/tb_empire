@@ -87,6 +87,7 @@ test('a freed datacron is not loaned when its thin with-datacron figure is worse
   setDefence(S, [['VEERS', 'DARKTROOPER', 'STORMCONCEPT']]);
   const kV = T.ldKey(['VEERS', 'DARKTROOPER', 'STORMCONCEPT']), kS = T.ldKey(['SNOW', 'DTP', 'NIGHT']), kO = T.ldKey(['O1', 'O2', 'O3']);
   S.defs = [{ lead: 'O1', squad: ['O1', 'O2', 'O3'], likely: 1, recent: true, n: 5, held: 1, holdRate: 0.2, rounds: new Set(), zone: null, ships: false, theirLv: 20 }];
+  S.relPop = { [kV]: 7, [kS]: 7 }; // R7 is usual for both, so relics change nothing here
   S.metaSG = T.metaMap([[1000, 0.16, 55, ['SNOW', 'DTP', 'NIGHT']]]);
   S.INS = { league: 'KYBER', dn: 3, cand: { [kV]: { dc: ins(800, 0.10) }, [kS]: { dc: ins(165, 0.05), no: ins(900, 0.16, 0) } },
     ctr: { [kO]: { scope: 'div', dBand: 0, b: { none: [], low: [[100, 0.8, 55, ['K1', 'K2', 'K3']]], high: [] } } } };
@@ -920,4 +921,62 @@ test('a suggested defence that is also a hold-back team says so', () => {
   assert.match(T.viewDefPlan(), /Shares units with your hold-back team for their X/);
   S.plan[0].cleanup = null;
   assert.doesNotMatch(T.viewDefPlan(), /hold-back team/);
+});
+
+// ---------- 3.14.0: relic levels ----------
+test('a high-relic defence is rated to hold better than the same squad at low relics, and is suggested first', () => {
+  const G = ['NASS', 'TARPALS', 'JARJAR'], O = ['P1', 'P2', 'P3'];
+  const at = (g, pop) => {
+    const T = load(), S = mkS(T, { mine: [...G.map(id => unit(id, { relic: g, score: 13 + g })), ...O.map(id => unit(id))] });
+    S.metaSG = T.metaMap([[1000, 0.20, 55, G], [1000, 0.24, 55, O]]);
+    S.relPop = { [T.ldKey(G)]: pop, [T.ldKey(O)]: 7 };
+    const c = T.defenceCandidates(S);
+    return { first: c[0].lead, g: c.find(x => x.lead === 'NASS') };
+  };
+  const r9 = at(9, 6.6), r5 = at(5, 6.6);
+  assert.ok(r9.g.score > 0.38 && r9.g.score < 0.44, String(r9.g.score));
+  assert.ok(r5.g.score < 0.2, String(r5.g.score));
+  assert.strictEqual(r9.first, 'NASS'); assert.strictEqual(r5.first, 'P1');
+  assert.strictEqual(r9.g.meta.h, 0.20, 'the meta figure itself is shown unchanged');
+  assert.ok(at(9, 8.8).g.score < 0.23, 'where nearly everyone has it at R9, R9 barely helps');
+});
+
+test('their attack relics count: R9 attackers lower my hold, R5 attackers raise it', () => {
+  const D = ['D1', 'D2', 'D3'], A = ['A1', 'A2', 'A3'];
+  const go = r => {
+    const T = load(), S = mkS(T, { mine: D.map(id => unit(id)), theirs: A.map(id => unit(id, { relic: r })) });
+    S.metaSG = T.metaMap([[1000, 0.3, 55, D]]); S.relPop = { [T.ldKey(D)]: 7 };
+    S.atts = [{ lead: 'A1', n: 5, w: 4, squads: { [A.join(',')]: 5 } }];
+    return T.defenceCandidates(S)[0].score;
+  };
+  assert.ok(go(9) < go(7) - 0.03 && go(5) > go(7) + 0.02, [go(9), go(7), go(5)].join());
+});
+
+test('relic gap in the attack estimate follows the measured size, both ways, and stops at 3 levels', () => {
+  const D = ['D1', 'D2', 'D3'], A = ['A1', 'A2', 'A3'];
+  const go = (mine, theirs) => {
+    const T = load(), S = mkS(T, { mine: A.map(id => unit(id, { relic: mine })), theirs: D.map(id => unit(id, { relic: theirs })) });
+    S.G = { D1: [[1000, 0.8, 55, A, D]] };
+    S.defs = [{ lead: 'D1', squad: D, likely: 1, recent: true, n: 5, held: 1, holdRate: 0.2, rounds: new Set(), zone: null, ships: false, theirLv: 20 }];
+    S.defCands = T.defenceCandidates(S); T.plan(S);
+    return S.defs[0].counters[0];
+  };
+  const even = go(7, 7), up = go(9, 7), down = go(7, 9);
+  const lo = p => Math.log(p / (1 - p));
+  assert.ok(Math.abs(lo(up.est) - lo(even.est) - 0.56) < 0.03, String(lo(up.est) - lo(even.est)));
+  assert.ok(Math.abs(lo(even.est) - lo(down.est) - 0.56) < 0.03);
+  assert.strictEqual(go(10, 5).delta, 3);
+  assert.strictEqual(go(5, 6).delta, 0, 'no difference was measured below R6');
+});
+
+test('usual relic level: two Insight reads, kept, and a failed read is not', async () => {
+  const urls = []; let ok = true;
+  const T = load({ fetch: async u => { urls.push(u); return ok ? { ok: true, status: 200, json: async () => ({ data: { totalCount: /relic_range/.test(u) ? 330 : 1000, battles: [] } }) } : { ok: false, status: 403, headers: { get: () => null } }; } });
+  mkS(T);
+  const I = () => ({ season: 'X_SEASON_86', league: 'KYBER', sz: 3, div: 0, ok: true, gap: 0, next: 0, until: 0, waited: 0 });
+  assert.ok(Math.abs(await T.relicUsual(I(), ['A', 'B', 'C']) - 6.65) < 0.01);
+  assert.strictEqual(urls.length, 2); assert.match(urls[1], /d_unit_relic_range=A\|9:12,B\|9:12,C\|9:12/);
+  await T.relicUsual(I(), ['A', 'B', 'C']); assert.strictEqual(urls.length, 2, 'kept');
+  ok = false; assert.strictEqual(await T.relicUsual(I(), ['Q', 'R', 'S']), null);
+  ok = true; assert.ok(await T.relicUsual(I(), ['Q', 'R', 'S']) > 6, 'read again next time');
 });

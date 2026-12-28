@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.13.0';
+  const VERSION = '3.14.0';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -623,40 +623,56 @@
       if (!((I.until || 0) > Date.now())) return;
     }
   }
+  // null = the read failed (throttled, no connection); {} = swgoh.gg has nothing for it (a real "no battles")
+  async function insGet(I, url) {
+    for (let i = 0; i < 6; i++) {
+      if (!I.ok || !alive()) return null;
+      await insPace(I);
+      if (!I.ok || !alive()) return null;
+      try {
+        const r = await fetch(url, { credentials: 'include' });
+        if (r.ok) { I.throttled = 0; I.gap = Math.max(INS_GAP, I.gap * 0.85); return (await r.json()).data || {}; }
+        if (r.status === 401 || r.status === 403) { I.ok = false; I.code = r.status; return null; }
+        // throttled: swgoh.gg limits how many Insight requests an account can make. Every Insight read pauses (as long
+        // as swgoh.gg asks, else 2, 4, 8, 16 s), and the gap between reads doubles. Once the waiting passes 2 minutes
+        // for this scout, Insight stops; what was read is cached for a day, so pressing Scout again carries on from there.
+        if (r.status === 429 || r.status === 503) {
+          I.throttled = (I.throttled || 0) + 1; I.hits = (I.hits || 0) + 1;
+          I.gap = Math.min(4000, I.gap * 2);
+          const ra = parseFloat(r.headers.get('retry-after'));
+          const wait = Math.min(ra > 0 ? ra * 1000 : 2000 * 2 ** Math.min(I.throttled - 1, 3), 30000);
+          if (I.throttled > 8 || I.waited + wait > INS_WAIT) { I.ok = false; I.code = 429; return null; }
+          I.waited += wait; I.until = Math.max(I.until, Date.now() + wait);
+          if (I.onWait) I.onWait(Math.round(wait / 1000));
+          continue;
+        }
+        if (r.status === 400 || r.status === 404) return {};
+      } catch (e) {}
+      await sleep(1200 * (i + 1));
+    }
+    return null;
+  }
+  // the usual relic level of a squad across your whole league, from the share of its battles with every unit at R7+
+  // (swgoh.gg counts relic levels from 2, so R7 is 9). Two small reads, kept for 14 days. null = unknown: use the default
+  async function relicUsual(I, squad) {
+    const key = 'rel1|' + I.season + '|' + I.league + '|' + ldKey(squad), c = gstore.leads[key];
+    if (c && Date.now() - c.t < 14 * DAY) return c.v;
+    const base = `/api/v1/gac/battle/battles/?g=1&show_cleanups=false&squad_size=${I.sz}&season_id=${I.season}&league=${I.league}&d_lead=${squad[0]}` + (squad.length > 1 ? `&d_member=${squad.slice(1).join(',')}` : '');
+    const all = await insGet(I, base); if (!all) return null;
+    const n = all.totalCount | 0;
+    let v = null;
+    if (n >= 100) {
+      const r7 = await insGet(I, base + '&d_unit_relic_range=' + squad.map(u => u + '|9:12').join(',')); if (!r7) return null;
+      v = REL.p0 + REL.p1 * clamp((r7.totalCount | 0) / n, 0, 1);
+    }
+    gstore.leads[key] = { t: Date.now(), v };
+    return v;
+  }
   async function insightRows(I, squad, extra, div) {
     const base = `/api/v1/gac/battle/battles/?g=1&show_cleanups=false${I.old ? '&exclude_expired_datacrons=true' : ''}&squad_size=${I.sz}&season_id=${I.season}&league=${I.league}&d_lead=${squad[0]}` + (squad.length > 1 ? `&d_member=${squad.slice(1).join(',')}` : '') + extra;
-    // null = the read failed (throttled, no connection); {} = swgoh.gg has nothing for it (a real "no battles")
-    const one = async url => {
-      for (let i = 0; i < 6; i++) {
-        if (!I.ok || !alive()) return null;
-        await insPace(I);
-        if (!I.ok || !alive()) return null;
-        try {
-          const r = await fetch(url, { credentials: 'include' });
-          if (r.ok) { I.throttled = 0; I.gap = Math.max(INS_GAP, I.gap * 0.85); return (await r.json()).data || {}; }
-          if (r.status === 401 || r.status === 403) { I.ok = false; I.code = r.status; return null; }
-          // throttled: swgoh.gg limits how many Insight requests an account can make. Every Insight read pauses (as long
-          // as swgoh.gg asks, else 2, 4, 8, 16 s), and the gap between reads doubles. Once the waiting passes 2 minutes
-          // for this scout, Insight stops; what was read is cached for a day, so pressing Scout again carries on from there.
-          if (r.status === 429 || r.status === 503) {
-            I.throttled = (I.throttled || 0) + 1; I.hits = (I.hits || 0) + 1;
-            I.gap = Math.min(4000, I.gap * 2);
-            const ra = parseFloat(r.headers.get('retry-after'));
-            const wait = Math.min(ra > 0 ? ra * 1000 : 2000 * 2 ** Math.min(I.throttled - 1, 3), 30000);
-            if (I.throttled > 8 || I.waited + wait > INS_WAIT) { I.ok = false; I.code = 429; return null; }
-            I.waited += wait; I.until = Math.max(I.until, Date.now() + wait);
-            if (I.onWait) I.onWait(Math.round(wait / 1000));
-            continue;
-          }
-          if (r.status === 400 || r.status === 404) return {};
-        } catch (e) {}
-        await sleep(1200 * (i + 1));
-      }
-      return null;
-    };
     const want = sqKey(squad);
     const pick = d => (d && Array.isArray(d.battles) ? d.battles.filter(b => sqKey([b.defenseLeadId, ...(b.defenseMemberIds || [])]) === want) : []);
-    const d = await one(base + (div ? `&division=${div}` : ''));
+    const d = await insGet(I, base + (div ? `&division=${div}` : ''));
     if (d == null) return null;
     return pick(d).filter(b => b.count > 0 && Number.isFinite(+b.percentage) && b.percentage !== null && +b.percentage >= 0 && +b.percentage <= 1).sort((a, b) => b.count - a.count).slice(0, 60)
       .map(b => [b.count | 0, +b.percentage, +b.avgBannersWinsOnly || 0, [b.attackLeadId, ...(b.attackMemberIds || [])]])
@@ -942,8 +958,8 @@
     const wins = all.filter(b => b.win && b.banners).map(b => b.banners);
     S.defaultBan = wins.length ? mean(wins) : 60;
     // counters for every defence (seen and unseen)
-    S.defs.forEach(d => (d.counters = counters(S, d.lead, d.squad, d.theirLv)));
-    S.unseen.forEach(d => (d.counters = counters(S, d.lead, d.squad, d.theirLv)));
+    S.defs.forEach(d => (d.counters = counters(S, d.lead, d.squad)));
+    S.unseen.forEach(d => (d.counters = counters(S, d.lead, d.squad)));
   }
 
   // blend their own history with swgoh.gg's counters page for one defence
@@ -955,7 +971,20 @@
   // are under 100 battles or no figure for the exact squad (only its leader). Study: tools/gac-scout/win-study/RESULTS.md
   const WIN_FIT = { battles: 924, b: [0.177, 0.657, -0.23, -0.482] };
   const calWin = (p, n, exact) => { const q = Math.min(0.995, Math.max(0.005, p)), b = WIN_FIT.b; return sigm(b[0] + b[1] * Math.log(q / (1 - q)) + (n < 100 ? b[2] : 0) + (exact ? 0 : b[3])); };
-  function counters(S, defLead, defSquad, theirLv) {
+  // ---------- relic levels (3.14.0) ----------
+  // Measured on GAC Insight, Kyber, season 86 5v5: the 22 most used matchups split by relic level, both sides
+  // (tools/gac-scout/relic-study). One average relic level moves the log-odds of a battle by 0.43, for attacker and
+  // defender alike. A hold % is an average over everyone who set that squad, so what counts is how far your relics are from
+  // the usual ones for that squad: usual level = 5.55 + 3.32 x the share of its battles where every unit was R7+.
+  // att is smaller because the win % correction (calWin) shrinks differences between raw win rates by the same factor.
+  const REL = { b: 0.427, att: 0.427 * WIN_FIT.b[1], p0: 5.55, p1: 3.32, def: 7.4, atk: 7.1 };
+  // average relic of a squad. No difference was measured below R6, so R0 to R5 count as R6; a unit without relics counts as R4
+  const relLv = (units, squad) => { const u = squad.map(x => units[x]).filter(x => x && !x.ship); return u.length ? mean(u.map(x => (x.relic == null ? 4 : Math.max(6, x.relic)))) : null; };
+  const relGap = d => clamp(d, -3, 3);
+  const relShift = (p, x) => { const q = clamp(p, 0.005, 0.995); return x ? sigm(Math.log(q / (1 - q)) + x) : p; };
+  // a hold % for this squad as it would be at your relics
+  const relHold = (c, h) => (c && c.rel ? relShift(h, c.rel.x) : h);
+  function counters(S, defLead, defSquad) {
     const { me, H, G } = S;
     const hist = H[defLead] || {};
     const gRows = G[defLead] || [];
@@ -987,7 +1016,7 @@
       const variants = top(sq, 20).map(([k]) => k.split(','));
       const squad = variants.find(v => v.every(u => me.units[u])) || variants[0];
       const missing = squad.filter(u => !me.units[u]);
-      const myLv = mean(squad.map(u => me.units[u]).filter(Boolean).map(u => u.score));
+      const myLv = relLv(me.units, squad), theirLv = relLv(S.opp.units, defSquad);
       const sk = sqKey(squad);
       // your datacron for this squad (one not already on your defence)
       const myDc = src === 'ins' && !missing.length ? bestDc(me.dcs, squad, S.myDcRes) : null;
@@ -1007,10 +1036,10 @@
         const k = x.n ? Math.min(x.n, 30) : 2, raw = x.n ? (x.w + 1) / (x.n + 2) : 0.5;
         const prior = x.n && !SHIP[a] ? calWin(raw, x.n, x.gSquad) : raw;
         const base = clamp((h.w + k * prior) / (h.n + k), 0.005, 0.995);
-        // relic gap: about 4 points a level around 50%, less near the top, so strong counters no longer all tie at 98%
-        return clamp(sigm(Math.log(base / (1 - base)) + 0.16 * delta), 0.02, 0.98);
+        // relic gap, measured (see REL): about 7 points a level around 50%, less near the top
+        return clamp(relShift(base, REL.att * delta), 0.02, 0.98);
       };
-      const delta = !SHIP[a] && myLv && theirLv ? clamp(myLv - theirLv, -3, 3) : 0;
+      const delta = !SHIP[a] && myLv && theirLv ? relGap(myLv - theirLv) : 0;
       const gRate = gg.n ? gg.w / gg.n : null;
       // the same counter without your datacron, used when the plan has already given that datacron to another battle
       const ggNo = myDc ? rate('none') : null;
@@ -1082,6 +1111,10 @@
       const cd = S.INS && S.INS.cand && S.INS.cand[key];
       // v = Insight battles for this squad with one datacron strength on it; without Insight, the older all-datacron sources
       const hu = huMeta ? huMeta[key] || null : null;
+      // your relics against the usual ones for this squad
+      const myLv = relLv(me.units, squad), popRead = S.relPop && S.relPop[key], pop = popRead != null ? popRead : REL.def;
+      const rel = myLv == null ? null : { lv: myLv, usual: pop, read: popRead != null, x: REL.b * relGap(myLv - pop) };
+      const mineAt = p => relShift(p, rel ? rel.x : 0);
       const variant = v => {
         // meta hold %: Insight for this exact squad when it has 50+ battles; HotUtils' league figure when Insight is thinner
         // than that (and says so); without Insight, the pasted HotUtils meta or swgoh.gg's squad meta
@@ -1101,14 +1134,17 @@
         const gN = gRows.reduce((a, r) => a + r[0], 0), gW = gRows.reduce((a, r) => a + r[0] * r[1], 0);
         const gHold = gN ? 1 - gW / gN : null;
         // the starting point is the meta hold rate for this exact squad (up to 200 battles' weight); then leader-level data; then the pool
-        const base = mt ? mt.h : gN ? (gN - gW + 10 * floor) / (gN + 10) : floor;
+        const base = mt ? mineAt(mt.h) : gN ? mineAt((gN - gW + 10 * floor) / (gN + 10)) : floor;
         const K = mt ? Math.min(mt.n, 200) : gN ? Math.min(gN, 30) : 20;
         const prior = (o.held + K * base) / (o.n + K);
         const vs = gAtts.map(a => {
           const h = (H[L] || {})[a.lead], n = h ? h.n : 0, held = h ? h.n - h.w : 0;
           const ga = oneAtt(a.lead);
           const gaN = ga.reduce((x, r) => x + r[0], 0), gaW = ga.reduce((x, r) => x + r[0] * r[1], 0);
-          const k = gaN ? Math.min(gaN, 30) : 2, p0 = gaN ? (gaN - gaW + 2 * prior) / (gaN + 2) : prior;
+          const k = gaN ? Math.min(gaN, 30) : 2, 
+            // this attack team's own relics against the usual attacker's: stronger relics on it lower your hold
+            aLv = relLv(S.opp.units, (top(a.squads, 1)[0] || [''])[0].split(',')), aX = aLv == null ? 0 : -REL.b * relGap(aLv - REL.atk),
+            p0 = relShift(gaN ? (mineAt((gaN - gaW) / gaN) * gaN + 2 * prior) / (gaN + 2) : prior, aX);
           return { lead: a.lead, n, held, gN: gaN, gHold: gaN ? 1 - gaW / gaN : null, p: (held + k * p0) / (n + k), weight: a.n / attN, theirDc: !!(S.oppDcAtt && S.oppDcAtt[a.lead]) };
         });
         // half the score is how it holds in general (meta), half how it holds against this opponent's attack teams
@@ -1128,7 +1164,7 @@
       const B = myX && cd ? (noV ? variant(noV) : Object.assign(variant(null), { fallback: true })) : null;
       const evidence = o.n + A.gN + (A.mt ? A.mt.n : 0);
       return {
-        lead: L, n: o.n, held: o.held, myN: o.myN, myHeld: o.myHeld, squad, prior: A.prior, gN: A.gN, gHold: A.gHold, score: A.score,
+        rel, lead: L, n: o.n, held: o.held, myN: o.myN, myHeld: o.myHeld, squad, prior: A.prior, gN: A.gN, gHold: A.gHold, score: A.score,
         meta: A.mt || null, metaSrc: A.mt ? A.mt.src : 'gg', hu, sg: (S.metaSG || {})[key] || null, sgAlt: sgAlt(squad), exactVs: A.exactVs,
         vs: A.vs.filter(v => v.n || v.gN).sort((a, b) => b.weight - a.weight), vsAll: A.vs,
         dc: myX, onDef, usesDef, dBand: cd ? (!aV ? null : aV === cd.no ? 0 : aV.dBand) : undefined, no: B ? { score: B.score, prior: B.prior, meta: B.mt, fallback: !!B.fallback, vsAll: B.vs, vs: B.vs.filter(v => v.n || v.gN).sort((a, b) => b.weight - a.weight) } : null,
@@ -1289,8 +1325,8 @@
   function plan(S) {
     likelyModel(S); // again now the meta hold % has loaded
     assignDcs(S);
-    S.defs.forEach(d => (d.counters = counters(S, d.lead, d.squad, d.theirLv)));
-    S.unseen.forEach(d => (d.counters = counters(S, d.lead, d.squad, d.theirLv)));
+    S.defs.forEach(d => (d.counters = counters(S, d.lead, d.squad)));
+    S.unseen.forEach(d => (d.counters = counters(S, d.lead, d.squad)));
     const blocked = new Set([...S.locked, ...S.fleet]);
     // a counter's datacron: its first choice if free, else its second choice, else none (and the matching estimate)
     const pickDc = (c, busy) => (c.myDc && !busy.has(c.myDc.dc.id) ? c.myDc : c.myDc2 && !busy.has(c.myDc2.dc.id) ? c.myDc2 : null);
@@ -1538,6 +1574,17 @@
             gsave();
             analyse(S);
           }
+          // relics last, so a throttled scout loses only these: how high the squads that matter usually are in your league
+          S.relPop = {};
+          for (let pass = 0; pass < 2 && I.ok; pass++) {
+            S.defCands = defenceCandidates(S); plan(S);
+            const need = [...S.defCands.filter(c => c.onDef), ...S.defPlan].filter(c => !(ldKey(c.squad) in S.relPop));
+            if (!need.length) break;
+            status('Reading how high these squads usually are…');
+            const us = await pool(need, 2, c => relicUsual(I, c.squad));
+            need.forEach((c, i) => (S.relPop[ldKey(c.squad)] = us[i]));
+            gsave();
+          }
         } else if (!I.ok && I.code !== 429) S.insNote = `swgoh.gg's GAC Insight (battles for your own league and division) needs you to be signed in to swgoh.gg${I.code === 403 ? ' with access to Insights' : ''}. Without it, counters come from swgoh.gg's all-league counters pages, and datacrons can't be taken into account.`;
       }
       S.insWarn = I && I.code === 429 ? `swgoh.gg is limiting how many GAC Insight requests your account can make right now, so ${S.INS ? 'only some squads have Insight numbers; the rest use' : 'this scout uses'} swgoh.gg's all-league pages instead. Insight usually comes back after a while: press Scout again later. Anything already read is saved for a day, so the next scout needs far fewer requests.` : '';
@@ -1738,12 +1785,12 @@
       myDefence: ids(S.locked), myFleet: ids(S.fleet), theirDefenceTickedInGame: [...seenSet()],
       planSearch: S.planSearch ? { result: S.planSearch.complete ? 'best plan among the counters tried' : 'search limit reached: best plan found so far', nodes: S.planSearch.nodes, countersTriedPerDefence: S.planSearch.countersTried } : null,
       attackPlan: (S.plan || []).map(p => ({ their: p.d.squad, likely: p.d.likely, setShare: p.d.share, setLastRound: !!p.d.lastRound, attackUse: p.d.attackUse != null ? +p.d.attackUse.toFixed(2) : null, held: p.d.held, attacks: p.d.n, zone: zoneTxt(p.d), counter: p.pick ? p.pick.squad : null, datacron: p.dcX ? dcNo(p.dcX.dc) + ' ' + T0(dcTxt(p.dcX, '')) : null, est: p.est ?? null, holdBack: p.cleanup ? { squad: p.cleanup.c.squad, est: +p.cleanup.est.toFixed(3), battles: p.cleanup.n } : null, speedModGap: p.pick && !p.d.ships ? modGap(p.pick.squad, p.d.squad) : null, clash: p.clash ? p.clash.squad : null, backupWithoutDatacron: p.backup === undefined ? undefined : p.backup ? { squad: p.backup.c.squad, est: +p.backup.est.toFixed(3), battles: p.backup.n } : 'none found' })),
-      suggestedDefence: (S.defPlan || []).map(c => ({ squad: c.squad, holdEst: c.eff ?? c.score, conf: c.conf, datacron: c.useDc && c.dc ? T0(dcTxt(c.dc, '')) : null,
+      suggestedDefence: (S.defPlan || []).map(c => ({ squad: c.squad, holdEst: c.eff ?? c.score, relics: relX(c, !c.useDc && c.dc && c.no ? c.no.meta : c.meta), conf: c.conf, datacron: c.useDc && c.dc ? T0(dcTxt(c.dc, '')) : null,
         insight: insEff(c) ? { hold: insEff(c).h, battles: insEff(c).n, datacron: c.useDc && c.dc ? 'with' : 'without' } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null,
         swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null, betterLeadOrder: (c.sgAlt || [])[0] && (!c.sg || c.sgAlt[0].h - c.sg.h >= 0.02) ? { squad: c.sgAlt[0].u, hold: c.sgAlt[0].h, battles: c.sgAlt[0].n } : null })),
       swgohggSquadsSeason: SG.season,
       likelyModel: S.likelyFit ? { globalFit: { players: LIKELY_FIT.players, rounds: LIKELY_FIT.rounds, decayPerRound: LIKELY_FIT.w, olderSeasonWeight: LIKELY_FIT.qs, shrinkRounds: LIKELY_FIT.kappa, coefficients: Object.fromEntries(LIKELY_FIT.names.map((n, k) => [n, LIKELY_FIT.coef[k]])), leaveOnePlayerOut: LIKELY_FIT.loo }, backtestTopN: S.likelyFit.top, backtestHitRate: S.likelyFit.hit, oldShareHitRate: S.likelyFit.hitOld } : null,
-      decisionBrief: (() => { try { const sl = slotCounts(), R = S.review || defReview(); const sum = c => ({ squad: c.squad, score: +effS(c).toFixed(3), swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null, insight: insEff(c) ? { hold: insEff(c).h, battles: insEff(c).n } : null });
+      decisionBrief: (() => { try { const sl = slotCounts(), R = S.review || defReview(); const sum = c => ({ squad: c.squad, score: +effS(c).toFixed(3), relics: relX(c, c.meta), swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null, insight: insEff(c) ? { hold: insEff(c).h, battles: insEff(c).n } : null });
         const P = S.pkg, pk = x => x && { expectedHolds: +x.exp.toFixed(2), matchups: x.rows.map(r => ({ squad: r.c.squad, attackedBy: r.att ? r.att.squad : 'other teams', hold: +r.hold.toFixed(3), battlesHere: r.n, leagueBattles: r.gN })) };
         const zs = myZones();
         return { slots: sl.zones, slotsAreMinimums: true, zones: Object.fromEntries(R.mine.map(c => { const e = zs['@' + ldKey(c.squad)] || zs[c.squad[0]]; return [c.squad.join('/'), e ? (e.saved ? e.zone : e.zone + ' (from history)') : null]; })),
@@ -2260,8 +2307,11 @@
   const metaBeats = (x, w) => [['sg', c => c.sg], ['hu', c => c.hu], ['ins', insEff]].every(([k, f]) => {
     const a = f(w); if (!a) return true;
     const b = f(x); if (!b) return false;
-    return (k !== 'ins' || (b.scope || 'div') === (a.scope || 'div')) && b.h >= a.h;
+    return (k !== 'ins' || (b.scope || 'div') === (a.scope || 'div')) && relHold(x, b.h) >= relHold(w, a.h);
   });
+  // the hold % at your relics, shown only when it moves by 3 points or more
+  const relH = (c, m) => (m && c.rel && Math.abs(relHold(c, m.h) - m.h) >= 0.03 ? `<b class="me">At your relics (average R${c.rel.lv.toFixed(1)}): about ${pct(relHold(c, m.h))}</b><br>` : '');
+  const relX = (c, m) => (c.rel ? { yours: +c.rel.lv.toFixed(1), usual: +c.rel.usual.toFixed(1), usualMeasured: c.rel.read, holdAtYourRelics: m ? +relHold(c, m.h).toFixed(3) : null } : null);
   function defReview() {
     const mine = myDefSquads().map(sq => (S.defCands || []).find(c => c.onDef && ldKey(c.squad) === ldKey(sq))).filter(Boolean);
     const asc = [...mine].sort((a, b) => effS(a) - effS(b));
@@ -2364,7 +2414,7 @@
     h += `<h3>1. Your defence: keep, remove, add</h3>`;
     if (!R.mine.length) h += `<p class="sub">No defence saved yet. Add your placed defence at the top of the Battle plan tab to get a keep/remove review. Best squads to set are under Suggested defence.</p>`;
     else {
-      h += `<p class="sub">Score = a ranking guide, roughly an estimated hold against ${esc(opp)}: half the meta hold % (${S.INS ? insLabel('div') : S.HU ? 'HotUtils' : 'swgoh.gg'}), half how it does against the attack teams ${esc(opp)} uses. A squad is only swapped when the replacement scores at least 3 points higher, holds at least as well on every meta source the placed squad has (swgoh.gg squads, HotUtils, Insight from the same pool), the hold % driving its score has 20+ battles, and it doesn't lower the expected holds once their attackers are matched up (section 2). Keep Galactic Legends for attack: <b>${S.keepGL ? 'on' : 'off'}</b>.</p>
+      h += `<p class="sub">Score = a ranking guide, roughly an estimated hold against ${esc(opp)}: half the meta hold % (${S.INS ? insLabel('div') : S.HU ? 'HotUtils' : 'swgoh.gg'}), half how it does against the attack teams ${esc(opp)} uses, both adjusted for your relics and theirs. A squad is only swapped when the replacement scores at least 3 points higher, holds at least as well on every meta source the placed squad has (swgoh.gg squads, HotUtils, Insight from the same pool), the hold % driving its score has 20+ battles, and it doesn't lower the expected holds once their attackers are matched up (section 2). Keep Galactic Legends for attack: <b>${S.keepGL ? 'on' : 'off'}</b>.</p>
       <table class="stack"><tr><th></th><th>Squad</th><th>Score</th><th>${sgLabel()}</th><th>HotUtils</th><th>${S.INS ? insLabel('div') : 'Insight'}</th><th>Their main attackers${top2.length ? ` (${top2.map(a => esc(nm(a.lead))).join(', ')})` : ''}</th></tr>
       ${byZoneOrder(R.mine, zs).map(c => (R.outSet.has(c) ? row(c, 'REMOVE', 'warn') : row(c, 'KEEP', 'me'))).join('')}${addDivider(R.swaps.length, 7)}${R.swaps.map(x => row(x.in, 'ADD', 'me')).join('')}</table>
       ${swapNoNote()}${EXPORTING && !defConfirmed() ? '<p class="warn">⚠ Unverified: the saved defence wasn\'t confirmed as matching the game for this round, so the keep/remove/add review may be based on an old list.</p>' : ''}${R.swaps.length ? R.swaps.map((x, i) => swapLine(x, i, true)).join('') : '<p><b class="me">No swaps: nothing free scores clearly better than what you have set.</b></p>'}`;
@@ -2556,7 +2606,7 @@
       let h = `<b>Meta: holds ${pct(m.h)} of ${kNum(m.n)}</b> (${metaLabel(m)})`;
       // insThin: Insight's battle count when it was checked and found thin (0 = none); undefined when Insight never checked this squad
       if (m.src !== 'ins' && S.INS && m.insThin !== undefined) h += ` <span class="warn">· ${insLabel('div')} had ${m.insThin ? `only ${m.insThin}` : 'no'} battles for this squad, so ${m.src === 'hu' ? 'HotUtils' : 'the swgoh.gg squads page'} is used</span>`;
-      h += '<br>';
+      h += '<br>' + relH(c, m);
       // HotUtils on its own line under Insight's, and a flag when the two disagree by 5 points or more:
       // a big gap usually means a small, lucky (or unlucky) Insight sample, or a datacron/omicron effect
       if (m.src === 'ins' && c.hu) {
@@ -2880,7 +2930,7 @@
       VERSION, store, gstore, SHIP, CAP, ALIGN, CATS, OMI, IMG,
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insightSquad, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
-      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, defenceCandidates, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
+      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, defenceCandidates, relLv, relShift, relHold, relicUsual, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
       speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, insPace, nextSeasonOf, loanFreed, myZones, insightInit, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;
