@@ -60,7 +60,7 @@ HotUtils: Sean turned on Grand Arena player events (Discord DM reminders, Accoun
 - Tests: `node --test tools/gac-scout/test/scout.test.js`. The file loads the script in a Node `vm` with `globalThis.__gacScoutTest` set: no overlay, internals exposed (setS, plan, defenceCandidates, lastRoundDefence, …). `.github/workflows/gac-scout-tests.yml` runs them + the build on every PR. `GAC_SRC=<file>` runs them against another copy.
 - Live testing a branch: in a swgoh.gg tab, `fetch('https://raw.githubusercontent.com/seanvintin-wwws/tb_empire/<sha>/js/gac-scout-plus.js')`, put the text in a `<script>` element's textContent and append it. Before testing anything that edits his saved defence (Fill, Clear, zones), back up `localStorage['gacScoutPlus:settings']`, restore it afterwards, and remove the overlay (`document.getElementById('gac-scout-plus').remove()`).
 
-**Tabs**: Decision brief (first), Battle plan, Their defences & counters, Their attacks, When they attack, Roster compare (Round by round is export-only since v3.7.2).
+**Tabs**: Decision brief, When they attack, Roster compare; behind More since v3.13.1: Battle plan, Their defences & counters, Their attacks (Round by round is export-only since v3.7.2).
 
 **Summary block**: you vs opponent, battle counts, format note, Insight line (league + division), datacrons counted, HotUtils line ("loaded automatically, updated <date>" from the daily copy; a paste box only if that fails).
 

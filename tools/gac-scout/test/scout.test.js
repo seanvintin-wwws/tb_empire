@@ -921,3 +921,16 @@ test('a suggested defence that is also a hold-back team says so', () => {
   S.plan[0].cleanup = null;
   assert.doesNotMatch(T.viewDefPlan(), /hold-back team/);
 });
+
+test('tabs: three on screen and the rest behind More, while the export keeps every tab and every attack team', () => {
+  const T = load(); const S = mkS(T);
+  const keys = h => [...h.matchAll(/data-t="(\w+)"/g)].map(m => m[1]);
+  assert.deepStrictEqual(keys(T.tabBar('brief')), ['brief', 'time', 'roster']);
+  assert.deepStrictEqual(keys(T.tabBar('atts')), ['brief', 'time', 'roster', 'plan', 'defs', 'atts'], 'a tab behind More opens it');
+  assert.deepStrictEqual(plain(T.TABS.map(t => t[0])), ['brief', 'plan', 'defs', 'atts', 'time', 'roster'], 'export list and order unchanged');
+  S.dcAtt = {}; S.atts = Array.from({ length: 20 }, (_, i) => ({ lead: 'L' + i, n: 5, w: 4, squads: { ['L' + i]: 5 }, lostTo: {}, beat: {} }));
+  T.setNames(Object.fromEntries(S.atts.map(a => [a.lead, a.lead])));
+  assert.match(T.viewAtts(), /12 more attack teams/);
+  T.setExporting(true); const e = T.viewAtts(); T.setExporting(false);
+  assert.ok(!/more attack teams/.test(e) && (e.match(/<table/g) || []).length === 1 && /L19/.test(e));
+});
