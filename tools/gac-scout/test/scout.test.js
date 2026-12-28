@@ -992,6 +992,7 @@ test('Roster compare: speed mod counts and Galactic Legend speeds for both playe
   assert.match(h, /Mods with \+25 speed or more 1 2 -1/); assert.match(h, /Mods with \+20 speed or more 2 3 -1/);
   assert.match(h, /Legend X R9 · 462 R9 · 566/);
   S.opp.modSpd = null; assert.doesNotMatch(T.viewRoster(), /\+25 speed/);
+});
 
 test('tabs: three on screen and the rest behind More, while the export keeps every tab and every attack team', () => {
   const T = load(); const S = mkS(T);
