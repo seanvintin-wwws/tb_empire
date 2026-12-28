@@ -18,7 +18,7 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 
 ## Releases
 - **v3.14.0 (branch `scout-relics`, not released yet).** Relic levels, measured on GAC Insight (`REL`, `tools/gac-scout/relic-study`): hold % at Sean's relics against what is usual for that squad, their attackers' relics, and a larger relic effect on attack. 3v3 still to be checked.
-  - **Roster compare** shows mods with +25 / +20 speed and Galactic Legend speeds for both players (export too: `rosterSpeed`), so HotBot's compare no longer needs pasting. Checked against Sean's 12 Dec 2026 compare: +25 mods 58 = 58, +20 mods 259 against 257, and all seven Galactic Legend speeds compared then are the same.
+  - **Roster compare** shows mods with +25 / +20 speed and Galactic Legend speeds for both players (export too: `rosterSpeed`). Sean still pastes HotBot's compare as a freshness check (see CLAUDE.md). Checked against Sean's 12 Dec 2026 compare: +25 mods 58 = 58, +20 mods 259 against 257, and all seven Galactic Legend speeds compared then are the same.
 - **v3.13.0 — 28 Dec 2026.** Accuracy release. Sean's goal: Kyber 1 in 2027.
   - **Win estimates corrected** (`calWin`, `WIN_FIT`): swgoh.gg rates are higher than what players win first try (97% → 93%). Fitted on 924 real first attacks; see `tools/gac-scout/win-study/RESULTS.md`. Thin data and leader-only figures are lowered more. The relic nudge works on log-odds, so strong counters no longer all tie at 98%. "Top opportunities" now needs 90%+ (was 95%).
   - **Hold back** (`holdBack`): up to three of the riskiest likely battles (under 90%) name a spare team, when there is one: 20+ battles, 50%+, no unit needed in another attack, on defence or in a suggested defence.
