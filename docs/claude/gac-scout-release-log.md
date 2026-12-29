@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.16.0** (30 Dec 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.17.0** (30 Dec 2026).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,8 +17,13 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.17.0 — 30 Dec 2026.** GAC Insight back in a small way, at Sean's request (he says swgoh.gg's private message was "use it less").
+  - `INS_CAP` 20 requests per opponent, `INS_EVENT` 60 per event, `INS_GAP` 1.5 s, one at a time, no retries, counted before each request and kept in settings; `INS_REST` one day after any refusal; `INS_WHO` only Sean's ally code; `INS_KEEP` answers kept 5 days. One request per squad: his division, all datacron strengths together.
+  - `insightJobs` picks what to ask: suggested additions and the squads they replace, his lowest-rated defences, and their likely defences where his counter is least sure.
+  - The season comes from the calendar: last season of the format until the running one's first week is over.
+  - Tested in Chromium with stand-in pages, no request to swgoh.gg: two presses made 19 requests in all, a refusal stopped it after 1, another account made 0. First real use is Sean's next scout.
 - **v3.16.0 — 30 Dec 2026.** GAC Insight removed, at swgoh.gg's request. Their support told Sean his Insight access was shut off automatically because of the tool, restored it, and asked that the tool stays off Insight; it would likely be lost again otherwise. They don't share the limits.
-  - All code that read Insight is gone (not switched off), and so is the read of `/api/v1/gac/config-data/`. A test fails if `/api/v1` comes back. **Don't add it back, and don't run Insight studies**: the 3v3 relic study is cancelled, so 3v3 keeps the 5v5 relic figures.
+  - All code that read Insight is gone (not switched off), and so is the read of `/api/v1/gac/config-data/`. A test fails if `/api/v1` comes back. Don't run Insight studies: the 3v3 relic study is cancelled, so 3v3 keeps the 5v5 relic figures.
   - The running season and event now come from a calendar in the tool (`gacCalendar`): 28 days, three one-week events and a week off, Wednesday 2pm Los Angeles time, formats in turn. Tested against the real starts of seasons 84 to 86.
   - Lost: division hold %, win % split by datacron and omicron, and the usual relic level per squad (now the default, R7.4). Hold % comes from HotUtils and swgoh.gg's squads page. This is what Scout+ had already fallen back to since 28 Dec, and the export came out the same as 3.15.0 with Insight refused, apart from the wording about Insight.
   - Tested in Chromium with stand-in swgoh.gg pages, because Sean's Chrome wasn't reachable; not yet on a real profile.

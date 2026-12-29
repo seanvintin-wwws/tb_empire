@@ -1,6 +1,6 @@
 # SWGOH GAC & GAC Scout+ — reference notes
 
-> **30 Dec 2026: GAC Insight must not be read by Scout+, scripts or Claude** (swgoh.gg's request; see CLAUDE.md). Everything below about Insight is history. Only Sean looks at it, by hand.
+> **30 Dec 2026: Scout+ reads GAC Insight only within hard limits (20 requests per opponent), and Claude never opens it.** See CLAUDE.md. Older Insight notes below are history.
 
 Written 17–19 Nov 2026 (GAC season 85). For releases after v3.7, `gac-scout-release-log.md` is newer and wins where they differ. Current main: Scout+ v3.8.3.
 
