@@ -1,5 +1,7 @@
 # SWGOH GAC & GAC Scout+ — reference notes
 
+> **30 Dec 2026: GAC Insight must not be read by Scout+, scripts or Claude** (swgoh.gg's request; see CLAUDE.md). Everything below about Insight is history. Only Sean looks at it, by hand.
+
 Written 17–19 Nov 2026 (GAC season 85). For releases after v3.7, `gac-scout-release-log.md` is newer and wins where they differ. Current main: Scout+ v3.8.3.
 
 ## Rules for GAC answers (Sean's sources, in his order)
