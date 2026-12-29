@@ -16,9 +16,9 @@ best, 0.174 with this one.
 **Used in Scout+:** 0.427 for hold %. For attack 0.28, because the win % correction (`calWin`) shrinks raw differences by 0.657.
 No difference was measured between R6 and lower levels for the one squad checked (Boss Nass), so R0 to R5 count as R6.
 
-**Limits:** players with R9 teams usually have better mods too, so part of this is mods. **3v3 isn't measured yet**: swgoh.gg's
-read limit stopped the study.
+**Limits:** players with R9 teams usually have better mods too, so part of this is mods. **3v3 isn't measured yet**, so it
+uses the 5v5 figures: swgoh.gg's read limit stopped the study.
 
 **Reading Insight:** `d_unit_relic_range=UNIT|9:12` (comma-separated units must all match; only the lower number works) and
 `d_unit_relic_key=UNIT:9` (any one may match). swgoh.gg's codes are relic + 2. `a_` for the attacker. About 420 reads used up the
-account's allowance on 28 Dec 2026, and it was still blocked four hours later: keep studies under 200 reads.
+account's allowance on 28 Dec 2026, and it was still blocked more than 24 hours later: keep studies under 200 reads.
