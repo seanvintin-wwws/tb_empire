@@ -983,13 +983,50 @@ test('attack or defence: not once their board is ticked, not with GLs kept for a
   const r = c.go(); assert.strictEqual(r.att, 'MANDOGROGU', 'goes back to attack'); assert.deepStrictEqual(plain(r.add), []);
 });
 
-// swgoh.gg asked on 30 Dec 2026 that this tool stays off GAC Insight, and shuts off accounts that use it. Never remove this.
-test('GAC Insight is never requested: nothing under /api/v1/ is fetched, in the source or the build', () => {
-  const dir = path.join(__dirname, '..');
-  for (const f of [path.join(dir, 'scout_plus.js'), path.join(dir, '..', '..', 'js', 'gac-scout-plus.js')]) {
-    const code = fs.readFileSync(f, 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
-    assert.ok(!/api\/v1|battle\/battles|config-data/.test(code), f);
-  }
+// swgoh.gg shut off Sean's Insight access over heavy reads (28 Dec 2026) and restored it on the understanding that it's used
+// less. These tests hold the limits. Never loosen or remove them without Sean saying swgoh.gg agreed.
+const SEAN = '456752632', NOW = Date.parse('2026-12-31T06:00:00Z');
+const okRes = d => ({ ok: true, status: 200, json: async () => ({ data: d }) });
+test('Insight limits: 20 requests per opponent and 60 per event, one each, still counted after a page reload', async () => {
+  const urls = [], storage = {};
+  let T = load({ now: NOW, storage, fetch: async u => { urls.push(u); return okRes({ battles: [] }); } });
+  const me = { ally: SEAN, league: 'Kyber', division: 2 };
+  mkS(T);
+  const ask = async (T, opp, tag, n) => { const I = T.insightInit('3v3', me, opp, NOW); I.gap = 0; for (let i = 0; i < n; i++) await T.insightSquad(I, [tag + i, 'B', 'C']); };
+  await ask(T, '1', 'P', 30); assert.strictEqual(urls.length, 20); assert.strictEqual(T.INS_CAP, 20);
+  await ask(T, '1', 'P', 20); assert.strictEqual(urls.length, 20, 'already read: nothing is asked again');
+  assert.ok(urls.every(u => /season_id=CHAMPIONSHIPS_GRAND_ARENA_GA2_EVENT_SEASON_85&league=KYBER&division=20&/.test(u) && /exclude_expired_datacrons=true/.test(u)));
+  T = load({ now: NOW, storage: { 'gacScoutPlus:settings': JSON.stringify(T.saved()) }, fetch: async u => { urls.push(u); return okRes({ battles: [] }); } }); mkS(T);
+  await ask(T, '1', 'Q', 5); assert.strictEqual(urls.length, 20, 'the count survives a reload');
+  for (const o of ['2', '1', '3', '4', '5']) await ask(T, o, 'R' + o, 30);
+  assert.strictEqual(urls.length, 60, 'no more than 60 in one event, whoever is scouted');
+});
+test('Insight limits: the first refusal stops it for a day, with no retry', async () => {
+  let n = 0;
+  const T = load({ now: NOW, fetch: async () => { n++; return { ok: false, status: 429, headers: { get: () => '1' } }; } });
+  mkS(T);
+  const me = { ally: SEAN, league: 'Kyber', division: 2 }, I = T.insightInit('3v3', me, '1', NOW); I.gap = 0;
+  for (const x of ['A', 'D', 'E']) assert.strictEqual(await T.insightSquad(I, [x, 'B', 'C']), null);
+  assert.strictEqual(n, 1);
+  assert.strictEqual(T.insightInit('3v3', me, '1', NOW + 36e5).off, true, 'an hour later: still resting');
+  assert.ok(!T.insightInit('3v3', me, '1', NOW + 25 * 36e5).off, 'a day later: allowed again');
+});
+test('Insight limits: only for Sean, and nothing is asked when the count cannot be saved', async () => {
+  let n = 0;
+  const T = load({ now: NOW, fetch: async () => { n++; return okRes({ battles: [] }); } });
+  mkS(T);
+  assert.strictEqual(T.insightInit('3v3', { ally: '111111111', league: 'Kyber', division: 2 }, '1', NOW), null, 'a guildmate');
+  const I = T.insightInit('3v3', { ally: SEAN, league: 'Kyber', division: 2 }, '1', NOW); I.gap = 0;
+  T.failWrites = true; await T.insightSquad(I, ['A', 'B', 'C']); assert.strictEqual(n, 0);
+});
+test('Insight: one place in the code asks, 1.5 seconds apart', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'scout_plus.js'), 'utf8');
+  assert.strictEqual(src.split('\n').filter(l => !/^\s*\/\//.test(l) && /api\/v1/.test(l)).length, 1);
+  assert.match(src, /INS_GAP = 1500/);
+});
+test('Insight season: last season of the format until the running one has a week of battles', () => {
+  const T = load(), me = { ally: SEAN, league: 'Kyber', division: 2 }, sn = (f, d) => { const t = Date.parse(d); return T.insightInit(f, me, '1', t).sn; };
+  assert.strictEqual(sn('3v3', '2026-12-31T06:00:00Z'), 85); assert.strictEqual(sn('3v3', '2027-01-07T06:00:00Z'), 87); assert.strictEqual(sn('5v5', '2026-12-31T06:00:00Z'), 86);
 });
 
 test('GAC calendar: matches the real start of every event in seasons 84 to 87, by daylight saving, without asking swgoh.gg', () => {
