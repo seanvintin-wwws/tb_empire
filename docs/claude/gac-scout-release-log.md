@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.14.0** (29 Dec 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.15.0** (29 Dec 2026).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,10 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.15.0 — 29 Dec 2026.** Attack or defence. Sean noticed The Mandalorian and Grogu (3v3: 86% of 4.7K HotUtils Kyber, 70% of 13K swgoh.gg, season 85) weren't suggested for defence: attacks were always picked first, so they were kept for a 42% attack on Luis Yavok's own Mandalorian and Grogu.
+  - `plan()` now compares both uses (`solve`, `S.reserve`): holds added over the squad it would replace against wins the best other attack plan loses, counted in battles, more than 0.05 apart. Up to four teams. Still follows the strict swap rule and the package check; a team they turn down goes back to attack.
+  - Not used once their board is ticked (defence is locked by then), with "Keep Galactic Legends for attack" on, or after "Not doing".
+  - Tests "attack or defence" cover his exact case; they fail on 3.14.0. **He asked that this never happens again: don't remove them.**
 - **v3.14.0 — 29 Dec 2026.** Relic levels, measured on GAC Insight (`REL`, `tools/gac-scout/relic-study`): hold % at Sean's relics against what is usual for that squad, their attackers' relics, and a larger relic effect on attack. **3v3 uses the 5v5 figures** (Sean's call, 29 Dec 2026): GAC Insight was refusing his account (429 for over a day after the 28 Dec study), so 3v3 couldn't be measured. Measure it when Insight is back, under 130 reads, and never when he needs the allowance for a round.
   - **Roster compare** shows mods with +25 / +20 speed and Galactic Legend speeds for both players (export too: `rosterSpeed`). HotBot's compare stays as a freshness check (see CLAUDE.md). On 28 Dec 2026 it matched swgoh.gg for both players: speed mods at +15, +20 and +25, R9 and R10 counts, and all 11 Galactic Legend speeds. Checked against Sean's 12 Dec 2026 compare: +25 mods 58 = 58, +20 mods 259 against 257, and all seven Galactic Legend speeds compared then are the same.
 - **v3.13.1 — 28 Dec 2026.** Simpler screen, at Sean's request; the export is unchanged. How he uses it: scout, export, give the export to Claude for defence, then send North / South screenshots for attacks. On screen he reads the Decision brief, When they attack and Roster compare. Those three tabs come first; Battle plan, Their defences & counters and Their attacks are behind **More** (remembered in the browser, `MAIN_TABS`, `tabBar`). Their attacks shows the 8 most used teams, the rest in a drop-down. Export report is a green button. `TABS` stays the export's list and order.
