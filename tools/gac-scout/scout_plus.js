@@ -1282,7 +1282,7 @@
   // opts[i]: counters to try for battle i; wts[i]: its weight; val(c, x): a counter's rating with datacron x (null = none);
   // dcAlts(c, busy): datacron choices to try. Starts from `start` (a valid plan) and stops after 2 million nodes.
   // A datacron no later battle could use is just taken, and one that doesn't raise the rating is never spent (3.12.0).
-  function searchPicks(opts, wts, val, dcAlts, start, quick) {
+  function searchPicks(opts, wts, val, dcAlts, start, quick, cap = 2e6) {
     const N = opts.length, none = new Set();
     const alts = opts.map(o => new Map(o.map(c => [c, dcAlts(c, none).map(x => ({ x, v: val(c, x) })).sort((a, b) => b.v - a.v)])));
     const later = Array.from({ length: N + 1 }, () => new Set()); // datacrons that battles from i on could use
@@ -1293,7 +1293,7 @@
     let best = start || { score: -1, pick: new Array(N).fill(null), dc: new Array(N).fill(null) }, nodes = 0;
     const used = new Set(), usedDc = new Set(), cur = [], curDc = [];
     (function go(i, sc) {
-      if (sc + tail[i] <= best.score + 1e-9 || ++nodes > 2e6) return;
+      if (sc + tail[i] <= best.score + 1e-9 || ++nodes > cap) return;
       if (i === N) { best = { score: sc, pick: [...cur], dc: [...curDc] }; return; }
       for (const c of opts[i]) {
         if (c.squad.some(u => used.has(u))) continue;
@@ -1328,6 +1328,7 @@
       if (x && x.band === c.dc.band && c.score >= (c.eff ?? 0)) { c.pre = { dc: c.dc, useDc: c.useDc, eff: c.eff }; c.dc = x; c.useDc = true; c.eff = c.score; busy.add(x.dc.id); }
     });
   }
+  const AOD_MIN = 0.15;
   // skip: teams already tried on defence in this run and turned down by the swap or package check (see "attack or defence")
   function plan(S, skip = new Set()) {
     likelyModel(S); // again now the meta hold % has loaded
@@ -1345,7 +1346,8 @@
     const defs = seen.size ? [...seenPool().filter(d => seen.has(d.lead)), ...usualFleets()] : S.defs.filter(d => d.likely >= 0.1 || d.recent || S.defs.length <= 12).slice(0, 18);
     const wt = d => (seen.size ? 1 : d.likely); // ticked in game: certain
     // the best attack plan that leaves the units in `off` alone. quick: first datacron choices only, to compare plans
-    const solve = (off, quick) => {
+    // (at most 20,000 steps each, starting from `from`, the plan it is compared with, minus the units now off limits)
+    const solve = (off, quick, from) => {
       const free = defs.map(d => d.counters.filter(c => c.own && !c.squad.some(u => off.has(u))).sort((a, b) => val(b) - val(a)));
       // Choose counters for ALL their likely defences together (before 3.8.2 only the 9 most likely were searched and the
       // rest filled one at a time, so a 94% team could take the counter a 90% team needed far more: Pyxroy's Ahsoka took
@@ -1360,8 +1362,9 @@
       // starting point: one at a time, most likely first
       (() => {
         let sc = 0; const pk = [], dx = [];
+        const kept = from ? from.best.pick.map(c => (c && !c.squad.some(u => off.has(u)) ? c : null)) : [], keptU = new Set(kept.filter(Boolean).flatMap(c => c.squad));
         opts.forEach((o, i) => {
-          const c = o.find(c => !c.squad.some(u => used.has(u)));
+          const c = kept[i] || o.find(c => !c.squad.some(u => used.has(u) || keptU.has(u)));
           const x = c ? pickDc(c, usedDc) : null;
           if (c) { c.squad.forEach(u => used.add(u)); if (x) usedDc.add(x.dc.id); sc += val(c, x) * wt(defs[i]); }
           pk.push(c || null); dx.push(x);
@@ -1370,7 +1373,7 @@
         used.clear(); usedDc.clear();
       })();
       // a quick search with each counter's first free datacron, then the full one starting from that plan
-      best = searchPicks(opts, defs.map(wt), val, dcAlts, best, true).best;
+      best = searchPicks(opts, defs.map(wt), val, dcAlts, best, true, quick ? 2e4 : 2e6).best;
       const R = quick ? { best, nodes: 0 } : searchPicks(opts, defs.map(wt), val, dcAlts, best);
       best = R.best;
       const nodes = R.nodes;
@@ -1392,7 +1395,8 @@
     // Attack or defence (3.15.0). Before this, attacks were picked first and defence got what was left: The Mandalorian and
     // Grogu (86% hold in 3v3) were kept for a 42% attack. Now a team the attack plan uses goes on defence instead when that
     // is worth more: the holds it adds over the squad it would replace, against the wins the best other attack plan loses.
-    // Both are counted in battles won, and it must be clear (more than 0.05). Not once their board is ticked: by then your
+    // Both are counted in battles won, and it must be clear (AOD_MIN), because a team on defence is also one spare fewer
+    // when an attack fails. Not once their board is ticked: by then your
     // defence is locked in. "Keep Galactic Legends for attack" still wins if it's on.
     S.defCands.forEach(c => { delete c.useDc; delete c.eff; delete c.pre; if (c.dc0) c.dc = c.dc0; else c.dc0 = c.dc; });
     const slots = Object.entries(slotCounts().zones).filter(([z]) => z !== 'Fleet').reduce((a, [, n]) => a + n, 0) || 99;
@@ -1416,12 +1420,12 @@
         const tries = S.defCands.filter(c => open(c) && c.squad.some(u => A.taken.has(u))).map(c => {
           const v = rate(c, S.myDcRes), w = full ? mine.find(m => !gone.has(m) && v >= effS(m) + 0.03 && metaBeats(c, m) && !no.has(ldKey(m.squad) + '|' + ldKey(c.squad))) : null;
           return { c, w, v, gain: full ? (w ? v - effS(w) : 0) : v - last };
-        }).filter(x => x.gain > 0.05).sort((a, b) => b.gain - a.gain).slice(0, 5);
+        }).filter(x => x.gain > AOD_MIN).sort((a, b) => b.gain - a.gain).slice(0, 5);
         let pick = null;
         for (const x of tries) {
           if (pick && x.gain <= pick.gain - pick.loss) break;
-          const B = solve(new Set([...offA, ...x.c.squad]), true), loss = Math.max(0, A.wins - B.wins);
-          if (x.gain - loss > 0.05 && (!pick || x.gain - loss > pick.gain - pick.loss)) pick = { ...x, loss, B };
+          const B = solve(new Set([...offA, ...x.c.squad]), true, A), loss = Math.max(0, A.wins - B.wins);
+          if (x.gain - loss > AOD_MIN && (!pick || x.gain - loss > pick.gain - pick.loss)) pick = { ...x, loss, B };
         }
         if (!pick) break;
         // the attack it would otherwise have been used in, for the explanation
@@ -1859,7 +1863,7 @@
       myDefence: ids(S.locked), myFleet: ids(S.fleet), theirDefenceTickedInGame: [...seenSet()],
       planSearch: S.planSearch ? { result: S.planSearch.complete ? 'best plan among the counters tried' : 'search limit reached: best plan found so far', nodes: S.planSearch.nodes, countersTriedPerDefence: S.planSearch.countersTried } : null,
       attackPlan: (S.plan || []).map(p => ({ their: p.d.squad, likely: p.d.likely, setShare: p.d.share, setLastRound: !!p.d.lastRound, attackUse: p.d.attackUse != null ? +p.d.attackUse.toFixed(2) : null, held: p.d.held, attacks: p.d.n, zone: zoneTxt(p.d), counter: p.pick ? p.pick.squad : null, datacron: p.dcX ? dcNo(p.dcX.dc) + ' ' + T0(dcTxt(p.dcX, '')) : null, est: p.est ?? null, holdBack: p.cleanup ? { squad: p.cleanup.c.squad, est: +p.cleanup.est.toFixed(3), battles: p.cleanup.n } : null, speedModGap: p.pick && !p.d.ships ? modGap(p.pick.squad, p.d.squad) : null, clash: p.clash ? p.clash.squad : null, backupWithoutDatacron: p.backup === undefined ? undefined : p.backup ? { squad: p.backup.c.squad, est: +p.backup.est.toFixed(3), battles: p.backup.n } : 'none found' })),
-      suggestedDefence: (S.defPlan || []).map(c => ({ squad: c.squad, holdEst: c.eff ?? c.score, relics: relX(c, !c.useDc && c.dc && c.no ? c.no.meta : c.meta), keptFromAttack: reserveTxt(c) || null, conf: c.conf, datacron: c.useDc && c.dc ? T0(dcTxt(c.dc, '')) : null,
+      suggestedDefence: (S.defPlan || []).map(c => ({ squad: c.squad, holdEst: c.eff ?? c.score, relics: relX(c, !c.useDc && c.dc && c.no ? c.no.meta : c.meta), keptFromAttack: (x => (x ? { why: reserveTxt(c), holdsAdded: +x.gain.toFixed(2), attackWinsLost: +x.loss.toFixed(2) } : null))((S.reserve || []).find(y => y.c === c)), conf: c.conf, datacron: c.useDc && c.dc ? T0(dcTxt(c.dc, '')) : null,
         insight: insEff(c) ? { hold: insEff(c).h, battles: insEff(c).n, datacron: c.useDc && c.dc ? 'with' : 'without' } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null,
         swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null, betterLeadOrder: (c.sgAlt || [])[0] && (!c.sg || c.sgAlt[0].h - c.sg.h >= 0.02) ? { squad: c.sgAlt[0].u, hold: c.sgAlt[0].h, battles: c.sgAlt[0].n } : null })),
       swgohggSquadsSeason: SG.season,
