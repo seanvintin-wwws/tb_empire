@@ -436,30 +436,6 @@ test('HotUtils daily copy: last season of the format is still used in week 1 (5v
   assert.strictEqual(T.huCopy(d, '5v5', 'KYBER', Date.parse('2027-02-01T00:00:00Z')), null, 'very old copy is refused');
 });
 
-test('Insight: a throttled read waits and retries; a read that never finishes is not cached', async () => {
-  let calls = 0, mode = 'throttleOnce';
-  const fetch = async url => {
-    calls++;
-    if (mode === 'throttleOnce' && calls === 1) return { ok: false, status: 429, headers: { get: () => '0.01' } };
-    if (mode === 'always') return { ok: false, status: 429, headers: { get: () => '0.01' } };
-    return { ok: true, status: 200, json: async () => ({ data: { battles: [{ defenseLeadId: 'A', defenseMemberIds: ['B', 'C'], attackLeadId: 'XX', attackMemberIds: ['YY', 'ZZ'], count: 40, percentage: 0.8, avgBannersWinsOnly: 55 }] } }) };
-  };
-  const T = load({ fetch });
-  const I = () => ({ season: 'S86', league: 'KYBER', sz: 3, dn: 2, div: 20, ok: true, gap: 1, next: 0, until: 0, waited: 0, throttled: 0, hits: 0 });
-  const I1 = I();
-  const v = await T.insightSquad(I1, ['A', 'B', 'C'], null, ['none']);
-  assert.ok(v && v.n > 0, 'read after the retry');
-  assert.strictEqual(I1.hits, 1);
-  mode = 'always'; calls = 0;
-  const I2 = I();
-  const w = await T.insightSquad(I2, ['Q', 'R', 'S'], null, ['none']);
-  assert.strictEqual(w, null, 'a read that kept being throttled gives nothing');
-  assert.strictEqual(await T.insightSquad(I2, ['Q', 'R', 'S'], null, ['none']), null);
-  assert.strictEqual(I2.ok, false, 'Insight stops after repeated throttling');
-  assert.ok(!Object.keys(T.gstore.leads).some(k => k.includes('Q>R,S')), 'nothing cached for the unfinished squad');
-  assert.ok(Object.keys(T.gstore.leads).some(k => k.includes('A>B,C')), 'the finished squad is cached, so a rescout resumes');
-});
-
 test('Insight: squads still missing are listed in the export', () => {
   const T = load();
   const S = mkS(T, { mine: [unit('A'), unit('B'), unit('C')] });
@@ -548,7 +524,7 @@ test('datacron edge and At a glance: built from loaded data, no invented win cha
   assert.strictEqual(rows[0].edge, 'yours');
   const g = T.atGlance();
   assert.ok(g.includes('Top risks') && g.includes('You beat their X1 / X2 / X3 with A1 / A2 / A3 at 97%'));
-  assert.ok(/Confidence: <b>(low|medium|normal)<\/b>/.test(g) && g.includes('no GAC Insight'));
+  assert.ok(/Confidence: <b>(low|medium|normal)<\/b>/.test(g) && g.includes('no division figures'));
 });
 
 test('roster compare: a level 9 "fits" only on a character or faction tier, never alignment alone (FireFight 18 of 18, 3 Dec 2026)', () => {
@@ -773,14 +749,6 @@ test('likely next round: round 3 of a mid-season event does not mark last round 
   assert.ok(S.defs[0].likely > before, `${S.defs[0].likely} vs ${before}`);
 });
 
-test('Insight: a worker that slept through a new "slow down" waits that out too', async () => {
-  const T = load();
-  const I = { gap: 5, next: Date.now() + 30, until: 0 }, p = T.insPace(I);
-  const until = I.until = Date.now() + 120;
-  await p;
-  assert.ok(Date.now() >= until, 'no request inside the pause');
-});
-
 test('a replaced copy of the tool saves nothing', () => {
   const T = load(); mkS(T);
   T.store.x = 1; T.save();
@@ -853,20 +821,6 @@ test('win rates are corrected to what players really win first try, and lower fo
   assert.ok(T.calWin(0.9, 50, true) < T.calWin(0.9, 500, true));
   assert.ok(T.calWin(0.9, 500, false) < T.calWin(0.9, 500, true));
   for (let p = 0.02; p < 0.98; p += 0.02) assert.ok(T.calWin(p + 0.02, 500, true) > T.calWin(p, 500, true), 'keeps the order');
-});
-
-test('Insight uses the latest season with battles (swgoh.gg sends a list) and marks an earlier season', async () => {
-  const cfg = { activeSeason: { id: 'X_SEASON_87', squadSize: 3, events: [] }, activeEventId: 'e', latestBattleSeasonIdsBySquadSize: [{ squadSize: 3, seasonId: 'X_SEASON_85' }, { squadSize: 5, seasonId: 'X_SEASON_86' }],
-    seasons: [{ id: 'X_SEASON_87', squadSize: 3 }, { id: 'X_SEASON_86', squadSize: 5 }, { id: 'X_SEASON_85', squadSize: 3 }] };
-  const urls = [];
-  const T = load({ fetch: async u => { urls.push(u); return { ok: true, status: 200, json: async () => ({ data: /config-data/.test(u) ? cfg : { battles: [] } }) }; } });
-  const I = await T.insightInit('3v3', { league: 'Kyber', division: 2 });
-  assert.strictEqual(I.season, 'X_SEASON_85'); assert.strictEqual(I.sn, 85); assert.strictEqual(I.old, true);
-  mkS(T); await T.insightSquad(I, ['A', 'B', 'C'], 0, ['none']);
-  assert.ok(urls.some(u => /season_id=X_SEASON_85/.test(u) && /exclude_expired_datacrons=true/.test(u)));
-  cfg.latestBattleSeasonIdsBySquadSize[0].seasonId = 'X_SEASON_87'; T.setCfg(null);
-  const J = await T.insightInit('3v3', { league: 'Kyber', division: 2 });
-  assert.strictEqual(J.season, 'X_SEASON_87'); assert.strictEqual(J.old, false);
 });
 
 test('defence import: waits for the right scout, needs every name, and only a complete list is ticked as matching', () => {
@@ -969,18 +923,6 @@ test('relic gap in the attack estimate follows the measured size, both ways, and
   assert.strictEqual(go(5, 6).delta, 0, 'no difference was measured below R6');
 });
 
-test('usual relic level: two Insight reads, kept, and a failed read is not', async () => {
-  const urls = []; let ok = true;
-  const T = load({ fetch: async u => { urls.push(u); return ok ? { ok: true, status: 200, json: async () => ({ data: { totalCount: /relic_range/.test(u) ? 330 : 1000, battles: [] } }) } : { ok: false, status: 403, headers: { get: () => null } }; } });
-  mkS(T);
-  const I = () => ({ season: 'X_SEASON_86', league: 'KYBER', sz: 3, div: 0, ok: true, gap: 0, next: 0, until: 0, waited: 0 });
-  assert.ok(Math.abs(await T.relicUsual(I(), ['A', 'B', 'C']) - 6.65) < 0.01);
-  assert.strictEqual(urls.length, 2); assert.match(urls[1], /d_unit_relic_range=A\|9:12,B\|9:12,C\|9:12/);
-  await T.relicUsual(I(), ['A', 'B', 'C']); assert.strictEqual(urls.length, 2, 'kept');
-  ok = false; assert.strictEqual(await T.relicUsual(I(), ['Q', 'R', 'S']), null);
-  ok = true; assert.ok(await T.relicUsual(I(), ['Q', 'R', 'S']) > 6, 'read again next time');
-});
-
 test('Roster compare: speed mod counts and Galactic Legend speeds for both players', async () => {
   const mod = (v, p = 48) => ({ character: 'GLX', primary_stat: { stat_id: p, value: 300000 }, secondary_stats: [{ stat_id: 5, value: v * 10000 }] });
   const pl = (mods, spd) => ({ data: { name: 'P' }, mods, datacrons: [], units: [{ data: { base_id: 'GLX', combat_type: 1, gear_level: 13, relic_tier: 11, rarity: 7, power: 1, stats: { 5: spd }, is_galactic_legend: true } }] });
@@ -1039,4 +981,28 @@ test('attack or defence: not once their board is ticked, not with GLs kept for a
   assert.strictEqual(aod({ keepGL: true }).go().att, 'MANDOGROGU');
   const c = aod(), k = c.T.ldKey; c.T.store.swapNo = { t: Date.now(), ev: 0, pairs: [W1, W2].map(w => k(w) + '|' + k(MG)) };
   const r = c.go(); assert.strictEqual(r.att, 'MANDOGROGU', 'goes back to attack'); assert.deepStrictEqual(plain(r.add), []);
+});
+
+// swgoh.gg asked on 30 Dec 2026 that this tool stays off GAC Insight, and shuts off accounts that use it. Never remove this.
+test('GAC Insight is never requested: nothing under /api/v1/ is fetched, in the source or the build', () => {
+  const dir = path.join(__dirname, '..');
+  for (const f of [path.join(dir, 'scout_plus.js'), path.join(dir, '..', '..', 'js', 'gac-scout-plus.js')]) {
+    const code = fs.readFileSync(f, 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+    assert.ok(!/api\/v1|battle\/battles|config-data/.test(code), f);
+  }
+});
+
+test('GAC calendar: matches the real start of every event in seasons 84 to 87, by daylight saving, without asking swgoh.gg', () => {
+  const T = load();
+  // event starts from swgoh.gg's GAC history (the number in each round's link)
+  const real = { 84: ['5v5', 1791406800, 1792011600, 1792616400], 85: ['3v3', 1793829600, 1794434400, 1795039200], 86: ['5v5', 1796248800, 1796853600, 1797458400] };
+  Object.entries(real).forEach(([sn, [fmt, ...st]]) => st.forEach(t => {
+    const now = t * 1000 + 36e5, c = T.gacCalendar(now), ev = c.activeSeason.events.find(e => e.id === c.activeEventId);
+    assert.ok(c.activeSeason.id.endsWith('SEASON_' + sn)); assert.strictEqual(Date.parse(ev.startTime), t * 1000);
+    assert.strictEqual(T.liveFormat(c, now), fmt);
+  }));
+  const off = Date.parse('2026-12-29T00:00:00Z'), on = Date.parse('2026-12-30T22:30:00Z');
+  assert.strictEqual(T.liveFormat(T.gacCalendar(off), off), null, 'week off: no event running');
+  assert.strictEqual(T.liveFormat(T.gacCalendar(on), on), '3v3', 'season 87');
+  assert.strictEqual(T.nextSeasonOf(T.gacCalendar(on), { rn: 3, season: 85 }, '3v3', on), 87);
 });

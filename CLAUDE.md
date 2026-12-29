@@ -113,7 +113,7 @@ See `docs/claude/rote-next-updates.md`.
 ## GAC Scout+
 
 ### Files, build, tests
-- Edit the readable source `tools/gac-scout/scout_plus.js` (one big IIFE; `const VERSION` near the top; current main is 3.15.0). Bump VERSION for each release.
+- Edit the readable source `tools/gac-scout/scout_plus.js` (one big IIFE; `const VERSION` near the top; current main is 3.16.0). Bump VERSION for each release.
 - Build: `node tools/gac-scout/build.js` writes `js/gac-scout-plus.js` and `gac-scout.html`.
 - Tests: `node --test tools/gac-scout/test/scout.test.js`. `.github/workflows/gac-scout-tests.yml` runs them and the build on every pull request that touches `tools/gac-scout/`.
 - `.github/workflows/hotutils.yml` runs daily (19:23 UTC) and commits `data/hotutils/*.js` ("HotUtils meta for GAC Scout+" commits). Leave those commits alone.
@@ -144,9 +144,10 @@ HotUtils shows in every ground zone; that gives the "matches the game" tick, any
 
 ## GAC advice (if Sean asks in this repo)
 - **Defence**: pick from meta hold %, never gut feel or tiny samples. Check all three sources for the **exact squad in the exact lead order he runs**:
-  1. swgoh.gg GAC Insight for his current league and division. First read `league_name` and `division_number` from https://swgoh.gg/api/player/456752632/ (open it in Chrome; direct fetches from swgoh.gg are often refused). Insight division code = (6 − division) × 5 (Div 1 = 25, Div 2 = 20, Div 3 = 15). Say which division the numbers are for. If it can't be read, ask.
+  1. swgoh.gg GAC Insight for his league and division: **only if Sean looks it up himself and sends it**. See "Never automate GAC Insight" below. Without it, say there is no division figure.
   2. HotUtils squad meta for his league (his GAC overview at hotutils.com/apps/gac?tab=overview shows his actual in-game defence).
   3. https://swgoh.gg/gac/squads/?sort=percent
+- **Never automate GAC Insight** (swgoh.gg support to Sean, 30 Dec 2026: "Please keep the tool off GAC Insight"). swgoh.gg shut off his Insight access because of Scout+ and our studies, turned it back on, and will likely remove it again if a tool uses it. So: no code, script, study or Claude browser session may open Insight or request anything under `/api/v1/gac/`. Sean browsing it by hand is fine. A test guards this; don't remove it or the rule.
 - Check he owns the datacron a hold % assumes (https://swgoh.gg/p/456752632/datacrons/).
 - **Compare every strong team as defence and as attack** before giving it a job (Sean, 29 Dec 2026: The Mandalorian and Grogu, an 86% hold, had been kept for a 42% attack). His saved defence can predate new units: check for strong defences missing from it.
 - Only suggest swapping a defence out if he won't need it for attack against this opponent. Confirm his actual in-game defence (his screenshots or HotUtils overview) first; Scout+'s saved list can lag.
