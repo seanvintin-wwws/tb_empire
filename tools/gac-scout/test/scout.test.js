@@ -1006,3 +1006,37 @@ test('tabs: three on screen and the rest behind More, while the export keeps eve
   T.setExporting(true); const e = T.viewAtts(); T.setExporting(false);
   assert.ok(!/more attack teams/.test(e) && (e.match(/<table/g) || []).length === 1 && /L19/.test(e));
 });
+
+// ---------- 3.15.0: attack or defence ----------
+// Sean, 29 Dec 2026: The Mandalorian and Grogu (86% hold) were left off defence because the attack plan had them at 42%
+const MG = ['MANDOGROGU', 'ANZELLANS', 'ZEB'], BB = ['BAYLAN', 'SHIN', 'MARROK'], W1 = ['VEERS', 'DARK', 'STORM'], W2 = ['REY', 'BEN', 'CAL'];
+const aod = ({ win = 0.42, alt = 0.35, hold = 0.86, keepGL = false, full = true } = {}) => {
+  const T = load(), S = mkS(T, { mine: [...MG.map((id, i) => unit(id, { gl: i === 0 })), ...BB.map(id => unit(id)), ...W1.map(id => unit(id)), ...W2.map(id => unit(id))], theirs: MG.map(id => unit(id)) });
+  S.keepGL = keepGL;
+  setDefence(S, full ? [W1, W2] : []);
+  S.metaSG = T.metaMap([[13000, hold, 55, MG], [4000, 0.14, 55, W1], [50000, 0.23, 55, W2]]);
+  S.relPop = Object.fromEntries([MG, W1, W2].map(q => [T.ldKey(q), 7]));
+  S.G = { MANDOGROGU: [[4000, win, 40, MG, MG], [4000, alt, 40, BB, MG]] };
+  S.defs = [{ lead: 'MANDOGROGU', squad: MG, likely: 0.9, recent: true, n: 5, held: 1, holdRate: 0.2, rounds: new Set(), zone: null, ships: false }];
+  S.myHist.battles = [W1, W2].map((d, i) => ({ side: 'DEF', def: d, zone: i, r: 'R1', season: 85, win: true, att: ['X'] }));
+  S.defCands = T.defenceCandidates(S);
+  return { T, S, go: () => { T.plan(S); return { att: S.plan[0].pick && S.plan[0].pick.squad[0], add: S.review.swaps.map(x => x.in.squad[0]), sug: S.defPlan.map(c => c.squad[0]) }; } };
+};
+test('attack or defence: an 86% defence is never spent on a 42% attack', () => {
+  const { T, S, go } = aod(); const r = go();
+  assert.deepStrictEqual(plain(r.add), ['MANDOGROGU']); assert.strictEqual(r.att, 'BAYLAN');
+  assert.strictEqual(S.review.swaps[0].out.squad[0], 'VEERS', 'replaces the weakest squad');
+  assert.match(T.swapLine(S.review.swaps[0], 0, true).replace(/<[^>]+>/g, ''), /best used on defence: holds about \d+%\. Attack on MANDOGROGU: \d+% with it, \d+% without/);
+  assert.ok(!S.plan.some(p => p.pick && p.pick.squad.some(u => MG.includes(u))), 'and never in both');
+  assert.strictEqual(aod({ full: false }).go().sug[0], 'MANDOGROGU', 'also with no saved defence');
+});
+test('attack or defence: a team stays in attack when that is worth more', () => {
+  const r = aod({ win: 0.95, alt: 0.15, hold: 0.4 }).go();
+  assert.strictEqual(r.att, 'MANDOGROGU'); assert.deepStrictEqual(plain(r.add), []);
+});
+test('attack or defence: not once their board is ticked, not with GLs kept for attack, not after "Not doing"', () => {
+  const a = aod(); a.T.setSeen(['MANDOGROGU']); assert.strictEqual(a.go().att, 'MANDOGROGU');
+  assert.strictEqual(aod({ keepGL: true }).go().att, 'MANDOGROGU');
+  const c = aod(), k = c.T.ldKey; c.T.store.swapNo = { t: Date.now(), ev: 0, pairs: [W1, W2].map(w => k(w) + '|' + k(MG)) };
+  const r = c.go(); assert.strictEqual(r.att, 'MANDOGROGU', 'goes back to attack'); assert.deepStrictEqual(plain(r.add), []);
+});

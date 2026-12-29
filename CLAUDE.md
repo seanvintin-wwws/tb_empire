@@ -113,7 +113,7 @@ See `docs/claude/rote-next-updates.md`.
 ## GAC Scout+
 
 ### Files, build, tests
-- Edit the readable source `tools/gac-scout/scout_plus.js` (one big IIFE; `const VERSION` near the top; current main is 3.14.0). Bump VERSION for each release.
+- Edit the readable source `tools/gac-scout/scout_plus.js` (one big IIFE; `const VERSION` near the top; current main is 3.15.0). Bump VERSION for each release.
 - Build: `node tools/gac-scout/build.js` writes `js/gac-scout-plus.js` and `gac-scout.html`.
 - Tests: `node --test tools/gac-scout/test/scout.test.js`. `.github/workflows/gac-scout-tests.yml` runs them and the build on every pull request that touches `tools/gac-scout/`.
 - `.github/workflows/hotutils.yml` runs daily (19:23 UTC) and commits `data/hotutils/*.js` ("HotUtils meta for GAC Scout+" commits). Leave those commits alone.
@@ -148,6 +148,7 @@ HotUtils shows in every ground zone; that gives the "matches the game" tick, any
   2. HotUtils squad meta for his league (his GAC overview at hotutils.com/apps/gac?tab=overview shows his actual in-game defence).
   3. https://swgoh.gg/gac/squads/?sort=percent
 - Check he owns the datacron a hold % assumes (https://swgoh.gg/p/456752632/datacrons/).
+- **Compare every strong team as defence and as attack** before giving it a job (Sean, 29 Dec 2026: The Mandalorian and Grogu, an 86% hold, had been kept for a 42% attack). His saved defence can predate new units: check for strong defences missing from it.
 - Only suggest swapping a defence out if he won't need it for attack against this opponent. Confirm his actual in-game defence (his screenshots or HotUtils overview) first; Scout+'s saved list can lag.
 - Before excluding a team or unit, check his real defence list. (Third Sister was wrongly excluded once and cost a 100% counter.)
 - **Counters**: the default swgoh.gg counters page `https://swgoh.gg/gac/counters/<UNIT_ID>/`, not a season-filtered view. Check every visible opponent squad yourself. Say which source each number came from.

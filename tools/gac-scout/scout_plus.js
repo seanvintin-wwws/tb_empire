@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.14.0';
+  const VERSION = '3.15.0';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -1282,7 +1282,7 @@
   // opts[i]: counters to try for battle i; wts[i]: its weight; val(c, x): a counter's rating with datacron x (null = none);
   // dcAlts(c, busy): datacron choices to try. Starts from `start` (a valid plan) and stops after 2 million nodes.
   // A datacron no later battle could use is just taken, and one that doesn't raise the rating is never spent (3.12.0).
-  function searchPicks(opts, wts, val, dcAlts, start, quick) {
+  function searchPicks(opts, wts, val, dcAlts, start, quick, cap = 2e6) {
     const N = opts.length, none = new Set();
     const alts = opts.map(o => new Map(o.map(c => [c, dcAlts(c, none).map(x => ({ x, v: val(c, x) })).sort((a, b) => b.v - a.v)])));
     const later = Array.from({ length: N + 1 }, () => new Set()); // datacrons that battles from i on could use
@@ -1293,7 +1293,7 @@
     let best = start || { score: -1, pick: new Array(N).fill(null), dc: new Array(N).fill(null) }, nodes = 0;
     const used = new Set(), usedDc = new Set(), cur = [], curDc = [];
     (function go(i, sc) {
-      if (sc + tail[i] <= best.score + 1e-9 || ++nodes > 2e6) return;
+      if (sc + tail[i] <= best.score + 1e-9 || ++nodes > cap) return;
       if (i === N) { best = { score: sc, pick: [...cur], dc: [...curDc] }; return; }
       for (const c of opts[i]) {
         if (c.squad.some(u => used.has(u))) continue;
@@ -1328,7 +1328,9 @@
       if (x && x.band === c.dc.band && c.score >= (c.eff ?? 0)) { c.pre = { dc: c.dc, useDc: c.useDc, eff: c.eff }; c.dc = x; c.useDc = true; c.eff = c.score; busy.add(x.dc.id); }
     });
   }
-  function plan(S) {
+  const AOD_MIN = 0.15;
+  // skip: teams already tried on defence in this run and turned down by the swap or package check (see "attack or defence")
+  function plan(S, skip = new Set()) {
     likelyModel(S); // again now the meta hold % has loaded
     assignDcs(S);
     S.defs.forEach(d => (d.counters = counters(S, d.lead, d.squad)));
@@ -1343,63 +1345,117 @@
     const seen = seenSet();
     const defs = seen.size ? [...seenPool().filter(d => seen.has(d.lead)), ...usualFleets()] : S.defs.filter(d => d.likely >= 0.1 || d.recent || S.defs.length <= 12).slice(0, 18);
     const wt = d => (seen.size ? 1 : d.likely); // ticked in game: certain
-    const free = defs.map(d => d.counters.filter(c => c.own && !c.squad.some(u => blocked.has(u))).sort((a, b) => val(b) - val(a)));
-    // Choose counters for ALL their likely defences together (before 3.8.2 only the 9 most likely were searched and the
-    // rest filled one at a time, so a 94% team could take the counter a 90% team needed far more: Pyxroy's Ahsoka took
-    // Supreme Leader Kylo Ren at 89% and left Baylan with a 43% counter, when SLKR beats that Baylan 99%).
-    // Branch and bound: each defence tries its best free counters (7 if it's likely or ticked, 4 if not) or none; a branch
-    // stops as soon as even the best possible remaining picks can't beat the best plan found, which starts from a
-    // one-at-a-time plan.
-    const opts = free.map((f, i) => f.slice(0, wt(defs[i]) >= 0.5 ? 7 : 4));
-    const N = defs.length;
-    let best = { score: -1, pick: [], dc: [] };
-    const used = new Set(), usedDc = new Set();
-    // starting point: one at a time, most likely first
-    (() => {
-      let sc = 0; const pk = [], dx = [];
-      opts.forEach((o, i) => {
-        const c = o.find(c => !c.squad.some(u => used.has(u)));
-        const x = c ? pickDc(c, usedDc) : null;
-        if (c) { c.squad.forEach(u => used.add(u)); if (x) usedDc.add(x.dc.id); sc += val(c, x) * wt(defs[i]); }
-        pk.push(c || null); dx.push(x);
-      });
-      best = { score: sc, pick: pk, dc: dx };
-      used.clear(); usedDc.clear();
-    })();
-    // a quick search with each counter's first free datacron, then the full one starting from that plan
-    best = searchPicks(opts, defs.map(wt), val, dcAlts, best, true).best;
-    const R = searchPicks(opts, defs.map(wt), val, dcAlts, best);
-    best = R.best;
-    const nodes = R.nodes;
-    S.planSearch = { nodes, complete: nodes <= 2e6, defences: N, countersTried: opts.map(o => o.length) };
-    const taken = new Set(best.pick.filter(Boolean).flatMap(c => c.squad));
-    const takenDc = new Set(best.dc.filter(Boolean).map(x => x.dc.id));
-    // then give every defence still without a counter the best one that only uses units nobody else needs
-    for (let i = 0; i < defs.length; i++) {
-      if (best.pick[i]) continue;
-      const busyNow = new Set([...takenDc, ...S.myDcRes]);
-      const c = free[i].filter(c => !c.squad.some(u => taken.has(u))).sort((a, b) => val(b, pickDc(b, busyNow)) - val(a, pickDc(a, busyNow)))[0];
-      best.pick[i] = c || null;
-      best.dc[i] = c ? pickDc(c, new Set([...takenDc, ...S.myDcRes])) : null;
-      if (c) { c.squad.forEach(u => taken.add(u)); if (best.dc[i]) takenDc.add(best.dc[i].dc.id); }
+    // the best attack plan that leaves the units in `off` alone. quick: first datacron choices only, to compare plans
+    // (at most 20,000 steps each, starting from `from`, the plan it is compared with, minus the units now off limits)
+    const solve = (off, quick, from) => {
+      const free = defs.map(d => d.counters.filter(c => c.own && !c.squad.some(u => off.has(u))).sort((a, b) => val(b) - val(a)));
+      // Choose counters for ALL their likely defences together (before 3.8.2 only the 9 most likely were searched and the
+      // rest filled one at a time, so a 94% team could take the counter a 90% team needed far more: Pyxroy's Ahsoka took
+      // Supreme Leader Kylo Ren at 89% and left Baylan with a 43% counter, when SLKR beats that Baylan 99%).
+      // Branch and bound: each defence tries its best free counters (7 if it's likely or ticked, 4 if not) or none; a branch
+      // stops as soon as even the best possible remaining picks can't beat the best plan found, which starts from a
+      // one-at-a-time plan.
+      const opts = free.map((f, i) => f.slice(0, wt(defs[i]) >= 0.5 ? 7 : 4));
+      const N = defs.length;
+      let best = { score: -1, pick: [], dc: [] };
+      const used = new Set(), usedDc = new Set();
+      // starting point: one at a time, most likely first
+      (() => {
+        let sc = 0; const pk = [], dx = [];
+        const kept = from ? from.best.pick.map(c => (c && !c.squad.some(u => off.has(u)) ? c : null)) : [], keptU = new Set(kept.filter(Boolean).flatMap(c => c.squad));
+        opts.forEach((o, i) => {
+          const c = kept[i] || o.find(c => !c.squad.some(u => used.has(u) || keptU.has(u)));
+          const x = c ? pickDc(c, usedDc) : null;
+          if (c) { c.squad.forEach(u => used.add(u)); if (x) usedDc.add(x.dc.id); sc += val(c, x) * wt(defs[i]); }
+          pk.push(c || null); dx.push(x);
+        });
+        best = { score: sc, pick: pk, dc: dx };
+        used.clear(); usedDc.clear();
+      })();
+      // a quick search with each counter's first free datacron, then the full one starting from that plan
+      best = searchPicks(opts, defs.map(wt), val, dcAlts, best, true, quick ? 2e4 : 2e6).best;
+      const R = quick ? { best, nodes: 0 } : searchPicks(opts, defs.map(wt), val, dcAlts, best);
+      best = R.best;
+      const nodes = R.nodes;
+      if (!quick) S.planSearch = { nodes, complete: nodes <= 2e6, defences: N, countersTried: opts.map(o => o.length) };
+      const taken = new Set(best.pick.filter(Boolean).flatMap(c => c.squad));
+      const takenDc = new Set(best.dc.filter(Boolean).map(x => x.dc.id));
+      // then give every defence still without a counter the best one that only uses units nobody else needs
+      for (let i = 0; i < defs.length; i++) {
+        if (best.pick[i]) continue;
+        const busyNow = new Set([...takenDc, ...S.myDcRes]);
+        const c = free[i].filter(c => !c.squad.some(u => taken.has(u))).sort((a, b) => val(b, pickDc(b, busyNow)) - val(a, pickDc(a, busyNow)))[0];
+        best.pick[i] = c || null;
+        best.dc[i] = c ? pickDc(c, new Set([...takenDc, ...S.myDcRes])) : null;
+        if (c) { c.squad.forEach(u => taken.add(u)); if (best.dc[i]) takenDc.add(best.dc[i].dc.id); }
+      }
+      const wins = best.pick.reduce((a, c, i) => a + (c ? estX(c, best.dc[i] || null) * wt(defs[i]) : 0), 0);
+      return { free, best, taken, takenDc, wins };
+    };
+    // Attack or defence (3.15.0). Before this, attacks were picked first and defence got what was left: The Mandalorian and
+    // Grogu (86% hold in 3v3) were kept for a 42% attack. Now a team the attack plan uses goes on defence instead when that
+    // is worth more: the holds it adds over the squad it would replace, against the wins the best other attack plan loses.
+    // Both are counted in battles won, and it must be clear (AOD_MIN), because a team on defence is also one spare fewer
+    // when an attack fails. Not once their board is ticked: by then your
+    // defence is locked in. "Keep Galactic Legends for attack" still wins if it's on.
+    S.defCands.forEach(c => { delete c.useDc; delete c.eff; delete c.pre; if (c.dc0) c.dc = c.dc0; else c.dc0 = c.dc; });
+    const slots = Object.entries(slotCounts().zones).filter(([z]) => z !== 'Fleet').reduce((a, [, n]) => a + n, 0) || 99;
+    const full = myDefSquads().length >= slots || (slots === 99 && myDefSquads().length > 0);
+    const reserve = [], offAtt = () => new Set([...blocked, ...reserve.flatMap(x => x.c.squad)]);
+    const rate = (c, busy) => (c.dc && busy.has(c.dc.dc.id) && c.no ? c.no.score : c.score);
+    if (!seen.size) {
+      const no = swapNo(), mine = S.defCands.filter(c => c.onDef).sort((a, b) => effS(a) - effS(b)), gone = new Set();
+      const open = c => !c.onDef && !(S.keepGL && c.hasGL) && !skip.has(ldKey(c.squad)) && !c.squad.some(u => offAtt().has(u)) && enough(c);
+      let A = solve(blocked, true);
+      while (reserve.length < 4) {
+        const busyDc = new Set([...S.myDcRes, ...A.takenDc]), offA = offAtt();
+        // what it would replace: the weakest placed squad a swap would be allowed for, or with room left the weakest squad
+        // that would fill the last free place
+        let last = 0.1;
+        if (!full) {
+          const u = new Set([...A.taken, ...offA]), v = [];
+          for (const c of S.defCands.filter(c => !c.onDef && !(S.keepGL && c.hasGL)).sort((a, b) => b.score - a.score)) { if (c.squad.some(x => u.has(x))) continue; c.squad.forEach(x => u.add(x)); v.push(rate(c, busyDc)); }
+          last = v[Math.max(0, slots - myDefSquads().length - reserve.length - 1)] ?? 0.1;
+        }
+        const tries = S.defCands.filter(c => open(c) && c.squad.some(u => A.taken.has(u))).map(c => {
+          const v = rate(c, S.myDcRes), w = full ? mine.find(m => !gone.has(m) && v >= effS(m) + 0.03 && metaBeats(c, m) && !no.has(ldKey(m.squad) + '|' + ldKey(c.squad))) : null;
+          return { c, w, v, gain: full ? (w ? v - effS(w) : 0) : v - last };
+        }).filter(x => x.gain > AOD_MIN).sort((a, b) => b.gain - a.gain).slice(0, 5);
+        let pick = null;
+        for (const x of tries) {
+          if (pick && x.gain <= pick.gain - pick.loss) break;
+          const B = solve(new Set([...offA, ...x.c.squad]), true, A), loss = Math.max(0, A.wins - B.wins);
+          if (x.gain - loss > AOD_MIN && (!pick || x.gain - loss > pick.gain - pick.loss)) pick = { ...x, loss, B };
+        }
+        if (!pick) break;
+        // the attack it would otherwise have been used in, for the explanation
+        const at = A.best.pick.findIndex(p => p && p.squad.some(u => pick.c.squad.includes(u)));
+        reserve.push({ c: pick.c, gain: pick.gain, loss: pick.loss, hold: pick.v, was: at >= 0 ? { vs: defs[at].lead, est: estX(A.best.pick[at], A.best.dc[at] || null) } : null });
+        if (pick.w) gone.add(pick.w);
+        A = pick.B;
+      }
     }
+    S.reserve = reserve;
+    const blockedAtt = offAtt();
+    const { free, best, taken, takenDc } = solve(blockedAtt);
     S.plan = defs.map((d, i) => {
       const p = best.pick[i];
       const clash = !p && (free[i][0] || d.counters.find(c => c.own));
-      return { d, pick: p, dcOn: !!best.dc[i], dcX: best.dc[i] || null, est: p ? estX(p, best.dc[i] || null) : null, clash, clashWith: clash ? clash.squad.filter(u => taken.has(u) || blocked.has(u)) : [] };
+      return { d, pick: p, dcOn: !!best.dc[i], dcX: best.dc[i] || null, est: p ? estX(p, best.dc[i] || null) : null, clash, clashWith: clash ? clash.squad.filter(u => taken.has(u) || blockedAtt.has(u)) : [] };
     });
     // a pick whose estimate leans on your datacron (rated with it, and without it clearly lower or unknown) gets a backup:
     // the best other owned counter whose win % doesn't need a datacron, using no unit from another battle or your defence
-    S.plan.forEach(p => { p.backup = undefined; if (p.pick && p.dcX) p.backup = backupFor(p, taken, blocked); });
+    S.plan.forEach(p => { p.backup = undefined; if (p.pick && p.dcX) p.backup = backupFor(p, taken, blockedAtt); });
     // suggested defence, kept clear of the attack plan, my placed defence and each other; a datacron goes to one team only
     const busy = new Set([...taken, ...blocked]);
     const busyDc = new Set([...S.myDcRes, ...takenDc]);
     S.defPlan = [];
-    S.defCands.forEach(c => { delete c.useDc; delete c.eff; delete c.pre; if (c.dc0) c.dc = c.dc0; else c.dc0 = c.dc; });
+    const first = new Set(reserve.map(x => x.c)); // teams taken off attack for this come first
     const pool_ = S.defCands.filter(c => !c.onDef && !(S.keepGL && c.hasGL));
     while (S.defPlan.length < 8) {
       let pick = null;
-      for (const c of pool_) {
+      const due = pool_.filter(c => first.has(c) && !S.defPlan.includes(c));
+      for (const c of due.length ? due : pool_) {
         if (S.defPlan.includes(c) || c.squad.some(u => busy.has(u))) continue;
         let dcOk = c.dc && !busyDc.has(c.dc.dc.id), alt = null;
         // first choice taken: a free datacron of the same strength gives the same Insight figure
@@ -1421,11 +1477,15 @@
       loanFreed(S, (S.review = defReview()).swaps);
     } catch (e) { console.warn('[GAC Scout+] freed datacrons', e); }
     try { packageSim(S); } catch (e) { S.pkg = null; console.warn('[GAC Scout+] package', e); }
+    // a team taken off attack that the checks above then turned down goes back to attack
+    if (full && S.review) {
+      const lost = reserve.filter(x => !S.review.swaps.some(w => w.in === x.c));
+      if (lost.length) { lost.forEach(x => skip.add(ldKey(x.c.squad))); return plan(S, skip); }
+    }
     // last, so a team held back is never also one to put on defence: the squads being swapped in, or all the suggested ones
     // while your defence isn't full yet
-    const slots = Object.entries(slotCounts().zones).filter(([z]) => z !== 'Fleet').reduce((a, [, n]) => a + n, 0) || 99;
     const wanted = myDefSquads().length < slots ? S.defPlan : ((S.review && S.review.swaps) || []).map(x => x.in);
-    holdBack(S, [...taken, ...wanted.flatMap(c => c.squad)], blocked);
+    holdBack(S, [...taken, ...reserve.flatMap(x => x.c.squad), ...wanted.flatMap(c => c.squad)], blocked);
   }
 
   // ---------- run ----------
@@ -1803,7 +1863,7 @@
       myDefence: ids(S.locked), myFleet: ids(S.fleet), theirDefenceTickedInGame: [...seenSet()],
       planSearch: S.planSearch ? { result: S.planSearch.complete ? 'best plan among the counters tried' : 'search limit reached: best plan found so far', nodes: S.planSearch.nodes, countersTriedPerDefence: S.planSearch.countersTried } : null,
       attackPlan: (S.plan || []).map(p => ({ their: p.d.squad, likely: p.d.likely, setShare: p.d.share, setLastRound: !!p.d.lastRound, attackUse: p.d.attackUse != null ? +p.d.attackUse.toFixed(2) : null, held: p.d.held, attacks: p.d.n, zone: zoneTxt(p.d), counter: p.pick ? p.pick.squad : null, datacron: p.dcX ? dcNo(p.dcX.dc) + ' ' + T0(dcTxt(p.dcX, '')) : null, est: p.est ?? null, holdBack: p.cleanup ? { squad: p.cleanup.c.squad, est: +p.cleanup.est.toFixed(3), battles: p.cleanup.n } : null, speedModGap: p.pick && !p.d.ships ? modGap(p.pick.squad, p.d.squad) : null, clash: p.clash ? p.clash.squad : null, backupWithoutDatacron: p.backup === undefined ? undefined : p.backup ? { squad: p.backup.c.squad, est: +p.backup.est.toFixed(3), battles: p.backup.n } : 'none found' })),
-      suggestedDefence: (S.defPlan || []).map(c => ({ squad: c.squad, holdEst: c.eff ?? c.score, relics: relX(c, !c.useDc && c.dc && c.no ? c.no.meta : c.meta), conf: c.conf, datacron: c.useDc && c.dc ? T0(dcTxt(c.dc, '')) : null,
+      suggestedDefence: (S.defPlan || []).map(c => ({ squad: c.squad, holdEst: c.eff ?? c.score, relics: relX(c, !c.useDc && c.dc && c.no ? c.no.meta : c.meta), keptFromAttack: (x => (x ? { why: reserveTxt(c), holdsAdded: +x.gain.toFixed(2), attackWinsLost: +x.loss.toFixed(2) } : null))((S.reserve || []).find(y => y.c === c)), conf: c.conf, datacron: c.useDc && c.dc ? T0(dcTxt(c.dc, '')) : null,
         insight: insEff(c) ? { hold: insEff(c).h, battles: insEff(c).n, datacron: c.useDc && c.dc ? 'with' : 'without' } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null,
         swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null, betterLeadOrder: (c.sgAlt || [])[0] && (!c.sg || c.sgAlt[0].h - c.sg.h >= 0.02) ? { squad: c.sgAlt[0].u, hold: c.sgAlt[0].h, battles: c.sgAlt[0].n } : null })),
       swgohggSquadsSeason: SG.season,
@@ -2303,7 +2363,7 @@
   const swapNoEntry = () => { const e = store.swapNo; return e && Date.now() - e.t < 7 * DAY && (!EVSTART || !e.ev || e.ev === EVSTART) ? e : null; };
   const swapNo = () => new Set((swapNoEntry() || {}).pairs || []);
   // the swap sentence, with a ✓ (I made it) and ✕ (not doing it) on screen
-  const swapLine = (x, i, withPct) => `<p class="swapline">Swap <b>${esc(x.out.squad.map(nm).join(' / '))}</b> for <b>${esc(x.in.squad.map(nm).join(' / '))}</b>${withPct ? ` (${pct(effS(x.out))} → ${pct(effS(x.in))})` : ''}.${EXPORTING ? '' : ` <button class="sw ok" data-swap="${i}" data-do="yes" title="I made this swap: update my saved defence">✓ Done</button><button class="sw no" data-swap="${i}" data-do="no" title="I'm not doing this swap: stop suggesting it this event">✕ Not doing</button>`}</p>`;
+  const swapLine = (x, i, withPct) => `<p class="swapline">Swap <b>${esc(x.out.squad.map(nm).join(' / '))}</b> for <b>${esc(x.in.squad.map(nm).join(' / '))}</b>${withPct ? ` (${pct(effS(x.out))} → ${pct(effS(x.in))})` : ''}${reserveTxt(x.in) ? ` (${reserveTxt(x.in)})` : ''}.${EXPORTING ? '' : ` <button class="sw ok" data-swap="${i}" data-do="yes" title="I made this swap: update my saved defence">✓ Done</button><button class="sw no" data-swap="${i}" data-do="no" title="I'm not doing this swap: stop suggesting it this event">✕ Not doing</button>`}</p>`;
   const swapNoNote = () => { const n = swapNo().size; return n && !EXPORTING ? `<p class="sub">${n} suggested swap${n === 1 ? '' : 's'} hidden because you said you're not doing ${n === 1 ? 'it' : 'them'}. <a href="#" data-act="swapreset">Show again</a></p>` : ''; };
   // ✓ Done: the squad coming in takes the place (and zone) of the one going out on your saved defence
   function applySwap(x) {
@@ -2330,6 +2390,12 @@
   // the hold % at your relics, shown only when it moves by 3 points or more
   const relH = (c, m) => (m && c.rel && Math.abs(relHold(c, m.h) - m.h) >= 0.03 ? `<b class="me">At your relics (average R${c.rel.lv.toFixed(1)}): about ${pct(relHold(c, m.h))}</b><br>` : '');
   const relX = (c, m) => (c.rel ? { yours: +c.rel.lv.toFixed(1), usual: +c.rel.usual.toFixed(1), usualMeasured: c.rel.read, holdAtYourRelics: m ? +relHold(c, m.h).toFixed(3) : null } : null);
+  // why a team is on defence rather than in the attack plan
+  const reserveTxt = c => {
+    const x = (S.reserve || []).find(y => y.c === c); if (!x) return '';
+    const now = x.was && (S.plan || []).find(p => p.d.lead === x.was.vs);
+    return `best used on defence: holds about ${pct(x.hold)}${x.was ? `. Attack on ${esc(nm(x.was.vs))}: ${pct(x.was.est)} with it, ${now && now.pick ? pct(now.est) + ' without' : 'no team without it'}` : ''}`;
+  };
   function defReview() {
     const mine = myDefSquads().map(sq => (S.defCands || []).find(c => c.onDef && ldKey(c.squad) === ldKey(sq))).filter(Boolean);
     const asc = [...mine].sort((a, b) => effS(a) - effS(b));
@@ -2952,7 +3018,7 @@
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insightSquad, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
       ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, defenceCandidates, relLv, relShift, relHold, relicUsual, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
-      speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, insPace, nextSeasonOf, loanFreed, myZones, insightInit, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, viewAtts, tabBar, TABS, setExporting: x => (EXPORTING = x), dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
+      speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, insPace, nextSeasonOf, loanFreed, myZones, insightInit, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, viewAtts, tabBar, swapLine, TABS, setExporting: x => (EXPORTING = x), dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;
   }
