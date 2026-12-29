@@ -2391,7 +2391,11 @@
   const relH = (c, m) => (m && c.rel && Math.abs(relHold(c, m.h) - m.h) >= 0.03 ? `<b class="me">At your relics (average R${c.rel.lv.toFixed(1)}): about ${pct(relHold(c, m.h))}</b><br>` : '');
   const relX = (c, m) => (c.rel ? { yours: +c.rel.lv.toFixed(1), usual: +c.rel.usual.toFixed(1), usualMeasured: c.rel.read, holdAtYourRelics: m ? +relHold(c, m.h).toFixed(3) : null } : null);
   // why a team is on defence rather than in the attack plan
-  const reserveTxt = c => { const x = (S.reserve || []).find(y => y.c === c); return x ? `best used on defence: holds about ${pct(x.hold)}${x.was ? `. Its attack on ${esc(nm(x.was.vs))} (${pct(x.was.est)}) goes to your next best team` : ''}` : ''; };
+  const reserveTxt = c => {
+    const x = (S.reserve || []).find(y => y.c === c); if (!x) return '';
+    const now = x.was && (S.plan || []).find(p => p.d.lead === x.was.vs);
+    return `best used on defence: holds about ${pct(x.hold)}${x.was ? `. Attack on ${esc(nm(x.was.vs))}: ${pct(x.was.est)} with it, ${now && now.pick ? pct(now.est) + ' without' : 'no team without it'}` : ''}`;
+  };
   function defReview() {
     const mine = myDefSquads().map(sq => (S.defCands || []).find(c => c.onDef && ldKey(c.squad) === ldKey(sq))).filter(Boolean);
     const asc = [...mine].sort((a, b) => effS(a) - effS(b));

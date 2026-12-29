@@ -1026,7 +1026,7 @@ test('attack or defence: an 86% defence is never spent on a 42% attack', () => {
   const { T, S, go } = aod(); const r = go();
   assert.deepStrictEqual(plain(r.add), ['MANDOGROGU']); assert.strictEqual(r.att, 'BAYLAN');
   assert.strictEqual(S.review.swaps[0].out.squad[0], 'VEERS', 'replaces the weakest squad');
-  assert.match(T.swapLine(S.review.swaps[0], 0, true).replace(/<[^>]+>/g, ''), /best used on defence: holds about \d+%/);
+  assert.match(T.swapLine(S.review.swaps[0], 0, true).replace(/<[^>]+>/g, ''), /best used on defence: holds about \d+%\. Attack on MANDOGROGU: \d+% with it, \d+% without/);
   assert.ok(!S.plan.some(p => p.pick && p.pick.squad.some(u => MG.includes(u))), 'and never in both');
   assert.strictEqual(aod({ full: false }).go().sug[0], 'MANDOGROGU', 'also with no saved defence');
 });
