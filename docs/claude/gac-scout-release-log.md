@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.20.0** (30 Dec 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.21.0** (30 Dec 2026).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,7 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.21.0 — 30 Dec 2026.** ANZGC members only, at Sean's request. Each scout reads the signed-in ally code from swgoh.gg's account menu (no request) and checks that profile's guild id. Not signed in, no linked ally code or another guild: a message and nothing else loads. A failed profile read also refuses. One extra profile request only when the ally code typed in differs from the signed-in one. Sean is always allowed (`ALLOW`). It stops casual sharing only: the source is public.
 - **v3.20.0 — 30 Dec 2026.** Sean asked how to fix the three known gaps before posting to the guild. No new requests to swgoh.gg.
   - **Squads with no 3v3 record** (`untestedSquads`, `untestedH`): a leader set in 5v5 but never in 3v3 gets an estimated hold from its 5v5 figure (`UNTESTED`, fitted per league, `tools/gac-scout/untested-study`), shown as "Worth a test" with an 80% range. On screen only when it matches the weakest placed squad; always in the export and JSON (`untestedSquads`). Never in scores, swaps or the attack plan. Embo & Keibu: about 23% (11 to 34%).
   - **3v3 relics**: each battle read from now on keeps both squads' relic levels at the time (`ar`, `dr`), so the 3v3 relic effect can be measured from history pages instead of Insight. Rounds already cached don't have them. The figure in use is still the 5v5 one.
