@@ -666,7 +666,7 @@
       }
       analyse(S);
     }
-    if (I.code === 401) S.insNote = 'GAC Insight needs you to be signed in to swgoh.gg with access to Insight, so this report has no division figures.';
+    if (I.code === 401) S.insNote = `GAC Insight needs you to be signed in to swgoh.gg with access to Insight, so ${any ? 'the reads stopped early and some division figures are missing' : 'this report has no division figures'}.`;
     else if (I.off) S.insNote = `swgoh.gg refused a GAC Insight request${I.code ? ` (error ${I.code})` : ''}, so Scout+ stopped asking${I.code ? ' for a day' : ''}.`;
   }
   // rows for one attacker from a bucketed Insight result: the bucket you asked for if it has enough battles, else all buckets
@@ -1443,8 +1443,9 @@
       for (const c of due.length ? due : pool_) {
         if (S.defPlan.includes(c) || c.squad.some(u => busy.has(u))) continue;
         let dcOk = c.dc && !busyDc.has(c.dc.dc.id), alt = null;
-        // first choice taken: a free datacron of the same strength gives the same Insight figure
-        if (c.dc && !dcOk) { alt = bestDc(S.me.dcs, c.squad, busyDc); if (alt && alt.band === c.dc.band) dcOk = true; else alt = null; }
+        // first choice taken: a free datacron of the same strength gives the same Insight figure; without an Insight
+        // figure the rating doesn't depend on strength, so the best free one will do
+        if (c.dc && !dcOk) { alt = bestDc(S.me.dcs, c.squad, busyDc); if (alt && (c.dBand === undefined || alt.band === c.dc.band)) dcOk = true; else alt = null; }
         const eff = c.dc && !dcOk && c.no ? c.no.score : c.score;
         if (!pick || eff > pick.eff) pick = { c, eff, dcOk, alt };
       }

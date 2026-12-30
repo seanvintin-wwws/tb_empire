@@ -1054,6 +1054,12 @@ test('a suggested squad gets a spare datacron that fits, with or without Insight
   S.defCands = T.defenceCandidates(S); T.plan(S);
   const c = S.defPlan.find(q => T.ldKey(q.squad) === T.ldKey(X));
   assert.ok(c && c.useDc && c.dc.dc === d);
+  // the strongest one is taken: without an Insight figure the next one that fits is used (CodeRabbit, PR 87)
+  const Y = ['Y1', 'Y2', 'Y3']; Y.forEach(u => { S.me.units[u] = unit(u)[1] || S.me.units.X1; T.CATS[u] = new Set(['Mandalorian']); }); [...X, ...Y].forEach(u => (T.ALIGN[u] = 'Light Side'));
+  const low = { id: 'dL', s: 1, lv: 3, f: false, ab: [{ i: 3, type: 2, id: '', name: 'Light Side' }] };
+  S.me.dcs = [d, low]; S.metaSG = T.metaMap([[5000, 0.15, 55, A], [5000, 0.7, 55, X], [5000, 0.6, 55, Y]]);
+  S.defCands = T.defenceCandidates(S); T.plan(S);
+  assert.deepStrictEqual([X, Y].map(k => { const q = S.defPlan.find(z => T.ldKey(z.squad) === T.ldKey(k)); return q.useDc && q.dc.dc.id; }).sort(), ['dL', 'dX']);
 });
 test('Insight season: last season of the format until the running one has a week of battles', () => {
   const T = load(), me = { ally: SEAN, league: 'Kyber', division: 2 }, sn = (f, d) => { const t = Date.parse(d); return T.insightInit(f, me, '1', t).sn; };
