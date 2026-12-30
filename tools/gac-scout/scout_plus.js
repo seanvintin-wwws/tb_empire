@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.20.0';
+  const VERSION = '3.21.0';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -301,7 +301,7 @@
         .filter(t => t.i <= (x.tier | 0) && t.type >= 2 && t.type <= 4),
     })).filter(x => x.lv > 0);
     const d = j.data || {};
-    return { ally, name: d.name || ally, gp: d.galactic_power || 0, cgp: d.character_galactic_power || 0, sgp: d.ship_galactic_power || 0, guild: d.guild_name || '', league: d.league_name || '', division: d.division_number | 0, units, dcs, modSpd: (j.mods || []).length ? modSpd : null };
+    return { ally, name: d.name || ally, gp: d.galactic_power || 0, cgp: d.character_galactic_power || 0, sgp: d.ship_galactic_power || 0, guild: d.guild_name || '', league: d.league_name || '', division: d.division_number | 0, guildId: d.guild_id || '', units, dcs, modSpd: (j.mods || []).length ? modSpd : null };
   }
 
   // ---------- datacrons: how much of a datacron actually works for a squad ----------
@@ -1507,6 +1507,33 @@
     holdBack(S, [...taken, ...reserve.flatMap(x => x.c.squad), ...wanted.flatMap(c => c.squad)], blocked);
   }
 
+  // ---------- guild only (3.21.0) ----------
+  // Runs only for members of these swgoh.gg guilds, checked on every scout against the account signed in to swgoh.gg, not
+  // the ally code typed in the box. The guild's id is used because its name can change. This stops casual sharing; it is
+  // not a security barrier, since the source is public.
+  const GUILDS = ['M09pPLnpTVCIOoYqwV6rNQ']; // ANZGC
+  const ALLOW = ['456752632']; // always allowed: Sean, so a guild change can't lock him out
+  // The signed-in ally code, from swgoh.gg's own account menu on the page (no request): the profile link next to "log out".
+  // Only a few levels up, so another player's profile page can never be mistaken for it. null = not signed in, '' = no ally code linked.
+  function signedAlly(doc) {
+    const outs = [...doc.querySelectorAll('a[href*="/accounts/logout"]')];
+    if (!outs.length) return null;
+    for (const o of outs) {
+      for (let e = o.parentElement, i = 0; e && i < 5; e = e.parentElement, i++) {
+        const m = [...e.querySelectorAll('a[href^="/p/"]')].map(a => String(a.getAttribute('href')).match(/^\/p\/(\d{9})\/$/)).find(Boolean);
+        if (m) return m[1];
+      }
+    }
+    return '';
+  }
+  const inGuild = p => !!p && (ALLOW.includes(String(p.ally)) || GUILDS.includes(p.guildId));
+  const GUILDMSG = {
+    out: 'GAC Scout+ is for ANZGC members. Sign in to swgoh.gg with your own account, reload this page, then click the bookmark again.',
+    link: 'GAC Scout+ is for ANZGC members. Your swgoh.gg account has no ally code linked, so it can\'t check your guild. Link yours in your swgoh.gg settings, reload this page, then click the bookmark again.',
+    gone: a => `GAC Scout+ is for ANZGC members, and swgoh.gg has no profile for your linked ally code (${fmtAlly(a)}), so it can't check your guild. Sync your profile on swgoh.gg, then try again.`,
+    no: p => `GAC Scout+ is for ANZGC members, and swgoh.gg shows ${esc(p.name)} in ${p.guild ? esc(p.guild) : 'no guild'}. Just joined? Update your profile on swgoh.gg, then try again.`,
+  };
+
   // ---------- run ----------
   let S = null, S0_sets = {};
   async function run(oppAlly) {
@@ -1522,10 +1549,18 @@
       return `swgoh.gg wouldn't give me ${what}${codes ? ` (error ${esc(codes)})` : ''}. Reload this swgoh.gg page, complete any "checking your browser" step, sign in to swgoh.gg if it asks you to, then click the bookmark again.`;
     };
     try {
+      status('Checking your guild…');
+      // the account menu is filled in shortly after the page loads
+      let signed = signedAlly(document);
+      for (let i = 0; !signed && i < 6; i++) { await sleep(500); signed = signedAlly(document); }
+      if (!signed) return status(signed === null ? GUILDMSG.out : GUILDMSG.link, true);
+      const acct = await loadRoster(signed);
+      if (!acct) return status(fails.n ? blockedMsg('your profile, so I can\'t check your guild') : GUILDMSG.gone(signed), true);
+      if (!inGuild(acct)) return status(GUILDMSG.no(acct), true);
       status('Loading unit names and both rosters…');
       await loadUnits();
       S0_sets = await loadSets();
-      const [me, opp] = await Promise.all([loadRoster(myAlly), loadRoster(oppAlly)]);
+      const [me, opp] = await Promise.all([signed === myAlly ? acct : loadRoster(myAlly), loadRoster(oppAlly)]);
       if (!opp || !me) {
         if (fails.n) return status(blockedMsg('the rosters'), true);
         return status(!opp ? `Couldn't find a player with ally code ${fmtAlly(oppAlly)} on swgoh.gg. Check the code. A player who has never been synced to swgoh.gg can't be scouted.`
@@ -2949,7 +2984,7 @@
       VERSION, store, gstore, SHIP, CAP, ALIGN, CATS, OMI, IMG,
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
-      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, defenceCandidates, untestedSquads, untestedHold, untestedH, spdDiff, parseRound, relLv, relShift, relHold, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
+      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, defenceCandidates, untestedSquads, untestedHold, untestedH, spdDiff, signedAlly, inGuild, GUILDMSG, parseRound, relLv, relShift, relHold, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
       speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, nextSeasonOf, loanFreed, myZones, gacCalendar, insightInit, insightSquad, insightJobs, readInsight, INS_CAP, insBandTxt, insOn, setInsOn: v => (store.insOn = v), bestDc, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, viewAtts, tabBar, swapLine, TABS, setExporting: x => (EXPORTING = x), dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;

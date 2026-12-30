@@ -1121,3 +1121,37 @@ test('predictions are saved with the relic and speed gap; old three-part entries
   T.store.outLog = { a: { fmt: '3v3', res: { theirSet: ['X'], def: {}, att: { 'X|OLD': { first: true, n: 1 } } }, att: [['X', 'OLD', 0.8]] }, b: { fmt: '3v3', res: { theirSet: ['X'], def: {}, att: { 'X|OLD': { first: false, n: 1 } } }, att: [['X', 'OLD', 0.6, 1.5, -40]] } };
   assert.strictEqual(T.trackRecord().attackFirstTries.n, 2);
 });
+test('logPredictions saves the relic and speed gap itself', () => {
+  const T = load(), S = untestedState(T);
+  S.me.units.OLD.spd = 300; S.opp.units.X.spd = 340;
+  S.plan = [{ d: { lead: 'X', squad: ['X'] }, pick: { lead: 'OLD', squad: ['OLD'], delta: 1.5 }, est: 0.8 }];
+  T.logPredictions();
+  assert.deepStrictEqual(plain(Object.values(T.saved().outLog)[0].att), [['X', 'OLD', 0.8, 1.5, -40]]);
+});
+// a page as nested boxes, innermost first: each box lists the links added at that level
+const pageOf = levels => {
+  const a = h => ({ getAttribute: () => h });
+  let links = [], first = null, prev = null;
+  levels.forEach(l => {
+    links = [...links, ...l]; const mine = links;
+    const el = { parentElement: null, querySelectorAll: () => mine.filter(h => h.startsWith('/p/')).map(a) };
+    if (prev) prev.parentElement = el; else first = el;
+    prev = el;
+  });
+  return { querySelectorAll: () => (links.some(h => h.includes('/accounts/logout')) ? [{ parentElement: first }] : []) };
+};
+const OUT = '/accounts/logout/?next=%2F';
+test('guild check: reads the signed-in account, never the player whose page is open', () => {
+  const T = load();
+  assert.strictEqual(T.signedAlly(pageOf([[OUT], [], ['/p/111111111/characters/', '/p/111111111/'], [], ['/p/222222222/']])), '111111111');
+  assert.strictEqual(T.signedAlly(pageOf([['/p/222222222/']])), null, 'not signed in');
+  assert.strictEqual(T.signedAlly(pageOf([[OUT], [], [], [], [], [], [], [], ['/p/222222222/']])), '', 'signed in, no ally code linked');
+});
+test('guild check: by guild id, not name; Sean always allowed; no guild is refused', async () => {
+  const get = d => { const T = load({ fetch: async () => ({ ok: true, status: 200, json: async () => ({ units: [], data: d }) }) }); return T.loadRoster('111111111').then(p => T.inGuild(p)); };
+  assert.strictEqual(await get({ guild_id: 'M09pPLnpTVCIOoYqwV6rNQ', guild_name: 'Renamed' }), true);
+  assert.strictEqual(await get({ guild_id: 'other', guild_name: 'ANZGC' }), false);
+  assert.strictEqual(await get({}), false);
+  const T = load(); assert.strictEqual(T.inGuild({ ally: '456752632', guildId: '' }), true); assert.strictEqual(T.inGuild(null), false);
+  assert.match(T.GUILDMSG.no({ name: '<b>x', guild: '' }), /&lt;b/);
+});

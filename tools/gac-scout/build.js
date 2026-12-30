@@ -47,7 +47,7 @@ textarea{width:100%;height:80px;font:11px/1.3 ui-monospace,monospace;background:
 details{margin-top:14px}summary{cursor:pointer;color:#8cc8ff}
 </style></head><body>
 <h1>GAC Scout<span>+</span></h1>
-<p class="lead">Scout your Grand Arena opponent in one click on swgoh.gg. Version ${version}.</p>
+<p class="lead">Scout your Grand Arena opponent in one click on swgoh.gg. Version ${version}. For ANZGC members only.</p>
 <div class="grid">
 <div class="f"><b>Counter odds</b><p>Your two GAC histories blended with swgoh.gg's counters page, matched to their exact defence squad when there's enough data, and adjusted for your relic levels.</p></div>
 <div class="f"><b>Battle plan</b><p>The best combination of your counters against the defences they usually set, never reusing a unit or anything on your defence.</p></div>
@@ -75,6 +75,7 @@ details{margin-top:14px}summary{cursor:pointer;color:#8cc8ff}
 
 <h2>2. Use it</h2>
 <ol>
+<li>Sign in to swgoh.gg with your own account, with your ally code linked. Scout+ checks that you're in ANZGC each time you press Scout.</li>
 <li>Open any page on <a href="https://swgoh.gg" style="color:#8cc8ff">swgoh.gg</a>. If you open your opponent's profile, their ally code fills in and it starts straight away.</li>
 <li>Click the <b>GAC Scout+</b> bookmark. On Android Chrome, type <code>GAC Scout+</code> in the address bar and tap the bookmark.</li>
 <li>The first time, enter <b>your own</b> ally code too. It's remembered in your browser, and you can change it in the header.</li>
@@ -89,6 +90,7 @@ details{margin-top:14px}summary{cursor:pointer;color:#8cc8ff}
 <ul class="note">
 <li><b>Nothing happens, or it says it only runs on swgoh.gg:</b> the bookmark has to be clicked while a swgoh.gg page is open in that tab.</li>
 <li><b>"swgoh.gg wouldn't give me...":</b> reload the swgoh.gg page, pass its "checking your browser" step, sign in to swgoh.gg if it asks, and click the bookmark again.</li>
+<li><b>"GAC Scout+ is for ANZGC members":</b> sign in to swgoh.gg and check your own ally code is linked. If you've just joined the guild, update your profile on swgoh.gg first.</li>
 <li><b>"Couldn't find a player":</b> check the ally code. Both players need a profile on swgoh.gg.</li>
 <li><b>Some pages didn't load:</b> swgoh.gg was busy. Press Scout again after a minute; pages already read are remembered.</li>
 <li><b>No history for a new opponent:</b> swgoh.gg may not have their GAC rounds, or they haven't played this format recently. Try the other format.</li>
