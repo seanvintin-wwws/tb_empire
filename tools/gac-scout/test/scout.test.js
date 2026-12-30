@@ -1080,3 +1080,44 @@ test('GAC calendar: matches the real start of every event in seasons 84 to 87, b
   assert.strictEqual(T.liveFormat(T.gacCalendar(on), on), '3v3', 'season 87');
   assert.strictEqual(T.nextSeasonOf(T.gacCalendar(on), { rn: 3, season: 85 }, '3v3', on), 87);
 });
+
+// ---------- squads with no 3v3 record (3.20.0) ----------
+function untestedState(T, { placed = 0.17 } = {}) {
+  const S = mkS(T, { mine: [unit('EMBO', { relic: 8 }), unit('B1M', { omis: 1 }), unit('FENNEC', { relic: 8 }), unit('CAD', { relic: 8 }), unit('AURRA', { relic: 3 }), unit('OLD'), unit('OLD2'), unit('OLD3')], theirs: [unit('X')] });
+  S.me.dcs = [{ id: 'e', s: 1, lv: 15, f: true, ab: [{ i: 3, type: 4, id: 'FENNEC', name: 'FENNEC' }, { i: 12, type: 4, id: 'B1M', name: 'B1M' }, { i: 15, type: 4, id: 'EMBO', name: 'EMBO' }] }];
+  setDefence(S, [['OLD', 'OLD2', 'OLD3']]);
+  S.HU = { league: 'KYBER', season: 85, meta: T.metaMap([[5000, placed, 55, ['OLD', 'OLD2', 'OLD3']]]), ctr: {}, mine: {} };
+  S.HU5 = { league: 'KYBER', season: 86, meta: T.metaMap([[9000, 0.28, 60, ['EMBO', 'AURRA', 'B1M', 'CAD', 'FENNEC']], [1500, 0.27, 60, ['EMBO', 'B1M', 'CAD', 'FENNEC', 'ZAM']], [9000, 0.5, 60, ['OLD', 'OLD2', 'OLD3', 'CAD', 'FENNEC']]]) };
+  return S;
+}
+test('untested squads: a new leader with 5v5 battles only is estimated, with the partners its datacron names', () => {
+  const T = load(), S = untestedState(T), l = plain(T.untestedSquads(S));
+  assert.strictEqual(l.length, 1, 'a leader with a 3v3 record is never estimated');
+  assert.deepStrictEqual(l[0].squad, ['EMBO', 'B1M', 'FENNEC']);
+  assert.deepStrictEqual(l[0].others, ['CAD'], 'Aurra is under Relic 5');
+  assert.ok(l[0].est > 0.2 && l[0].est < 0.26, 'about 23%, not the 28% it holds in 5v5');
+  assert.ok(l[0].lo < 0.13 && l[0].hi > 0.32, 'the range is wide and shown');
+});
+test('untested squads: never in the candidates, so never in scores or swaps', () => {
+  const T = load(), S = untestedState(T);
+  assert.ok(!T.defenceCandidates(S).some(c => c.squad[0] === 'EMBO'));
+});
+test('untested squads: nothing in 5v5, without the 3v3 copy, or once the leader is on your defence', () => {
+  const T = load(); let S = untestedState(T);
+  S.oppHist.fmt = '5v5'; assert.strictEqual(T.untestedSquads(S).length, 0);
+  S = untestedState(T); S.HU = null; assert.strictEqual(T.untestedSquads(S).length, 0);
+  S = untestedState(T); S.locked.add('EMBO'); assert.strictEqual(T.untestedSquads(S).length, 0);
+});
+test('untested squads: on screen only when it matches the weakest placed squad, always in the export', () => {
+  const T = load(), show = p => { const S = untestedState(T, { placed: p }); return T.untestedH({ mine: [{ meta: { h: p } }] }); };
+  assert.match(show(0.17), /Worth a test/); assert.strictEqual(show(0.4), '');
+  T.setExporting(true); assert.match(show(0.4), /Not part of the swaps or scores/);
+});
+test('predictions are saved with the relic and speed gap; old three-part entries still count', () => {
+  const T = load(), S = untestedState(T);
+  S.me.units.OLD.spd = 300; S.opp.units.X.spd = 340;
+  assert.strictEqual(T.spdDiff(['OLD'], ['X']), -40);
+  assert.strictEqual(T.spdDiff(['OLD'], ['NOBODY']), null);
+  T.store.outLog = { a: { fmt: '3v3', res: { theirSet: ['X'], def: {}, att: { 'X|OLD': { first: true, n: 1 } } }, att: [['X', 'OLD', 0.8]] }, b: { fmt: '3v3', res: { theirSet: ['X'], def: {}, att: { 'X|OLD': { first: false, n: 1 } } }, att: [['X', 'OLD', 0.6, 1.5, -40]] } };
+  assert.strictEqual(T.trackRecord().attackFirstTries.n, 2);
+});

@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.19.0** (30 Dec 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.20.0** (30 Dec 2026).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,8 +17,12 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.20.0 — 30 Dec 2026.** Sean asked how to fix the three known gaps before posting to the guild. No new requests to swgoh.gg.
+  - **Squads with no 3v3 record** (`untestedSquads`, `untestedH`): a leader set in 5v5 but never in 3v3 gets an estimated hold from its 5v5 figure (`UNTESTED`, fitted per league, `tools/gac-scout/untested-study`), shown as "Worth a test" with an 80% range. On screen only when it matches the weakest placed squad; always in the export and JSON (`untestedSquads`). Never in scores, swaps or the attack plan. Embo & Keibu: about 23% (11 to 34%).
+  - **3v3 relics**: each battle read from now on keeps both squads' relic levels at the time (`ar`, `dr`), so the 3v3 relic effect can be measured from history pages instead of Insight. Rounds already cached don't have them. The figure in use is still the 5v5 one.
+  - **Speed**: each saved attack prediction keeps the relic gap and the speed gap (fastest unit). Speed still isn't in the win %: measure it once there are enough finished battles.
 - **v3.19.0 — 30 Dec 2026.** (1) GAC Insight for the guild, at Sean's request: `INS_WHO` is gone. Each person ticks "Use GAC Insight" in the summary (`store.insOn`); it uses their own swgoh.gg login, so it's their choice, and it is on from the start for Sean. Same limits per person (100 per opponent, 300 per event, 1.5 s apart, stop for a day when refused; a plain "not signed in" doesn't start the day off). (2) Suggested squads get a spare datacron that fits even when Insight has no figures for them (it said "no datacron" for The Mandalorian and Grogu while a Grogu & Anzellans one was spare). Scores and picks don't change. (3) Install page: a first scout takes 2 to 4 minutes with Insight.
-  - Known gaps: a squad nobody has recorded in the format (Embo & Keibu in 3v3, season 87) can't be suggested; speed isn't in the odds; attack win rates aren't split by the attacker's datacron or by omicrons.
+  - Known gaps (the first is eased in 3.20.0): a squad nobody has recorded in the format (Embo & Keibu in 3v3, season 87) can't be suggested; speed isn't in the odds; attack win rates aren't split by the attacker's datacron or by omicrons.
 - **v3.18.0 — 30 Dec 2026.** Insight limit raised to 100 requests per opponent and 300 per event, at Sean's request ("Give it a limit of 100"; a less accurate tool is useless to him). swgoh.gg hasn't given a number. The other limits are unchanged (his account only, on press only, 1.5 s apart, no retries, a day off at the first refusal).
   - `readInsight` reads in two steps: every squad on his defence, every suggested one and every likely defence of theirs once (all datacrons); then those with 100+ battles again by datacron strength (his with the datacron he'd use and without one, theirs with the datacron they'd bring). Under 50 battles in a split, the all-datacron figure stays and is labelled as that.
   - Not split any more: the attacker's datacron and omicrons, and the usual relic level per squad. Figures say so; a counter only counts as a "backup without a datacron" if the team doesn't use one.

@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.19.0';
+  const VERSION = '3.20.0';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -375,6 +375,9 @@
       const ids = sel => [...card.querySelectorAll(sel + ' [data-unit-def-tooltip-app]')].map(e => e.getAttribute('data-unit-def-tooltip-app'));
       const att = ids('.gac-counters-battle-summary__side--attacker'), def = ids('.gac-counters-battle-summary__side--defense');
       if (!att.length || !def.length) continue;
+      // relic levels as they were in this battle, in the same order as the squads (null: none shown). Kept so the relic
+      // effect can be measured per format without asking for anything extra
+      const rels = sel => [...card.querySelectorAll(sel + ' [data-unit-def-tooltip-app]')].map(e => { const r = e.querySelector('.relic-badge'), v = r ? parseInt(r.textContent) : NaN; return Number.isFinite(v) ? v : null; });
       // the datacron each side brought: set, level, name, focused, and which characters its top tiers boost
       const dc = sel => {
         const el = card.querySelector(sel + ' [data-player-datacron-tooltip-app]');
@@ -393,7 +396,7 @@
       };
       const adc = dc('.gac-counters-battle-summary__side--attacker'), ddc = dc('.gac-counters-battle-summary__side--defense');
       const isDef = !!head && !!(head.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING);
-      b.push({ side: isDef ? 'DEF' : 'ATT', date: st.date || '', zone: st.zone, zn: st.zn, out: st.outcome || '', win: st.outcome === 'Win', banners: parseInt(st.banners) || null, att, def, adc, ddc });
+      b.push({ side: isDef ? 'DEF' : 'ATT', date: st.date || '', zone: st.zone, zn: st.zn, out: st.outcome || '', win: st.outcome === 'Win', banners: parseInt(st.banners) || null, att, def, adc, ddc, ar: rels('.gac-counters-battle-summary__side--attacker'), dr: rels('.gac-counters-battle-summary__side--defense') });
     }
     return { m: meta, b };
   }
@@ -1063,6 +1066,36 @@
   // my defence candidates, scored against the attack teams they use
   // With GAC Insight, each squad is rated with the datacron you'd put on it (the best one of yours that works for it and
   // isn't already on your defence), and against each of their attack teams with or without the datacron they'd bring.
+  // ---------- squads nobody has recorded in 3v3 yet (3.20.0) ----------
+  // A new leader (Embo & Keibu, season 87) has no 3v3 hold rate until a season has been played. Its 5v5 hold rate says
+  // something about it: over leaders with both, log-odds of the 3v3 hold = a + b x log-odds of the 5v5 hold. Fitted per
+  // league on HotUtils' daily copies; lo / hi are the 80% range of the misses. Tested by leaving each leader out: off by
+  // 5.4 points in Kyber, against 7.2 for guessing the average (tools/gac-scout/untested-study). It is a rough guide, so
+  // these squads are only shown as worth a test: they never enter the scores, the swaps or the attack plan.
+  const UNTESTED = { KYBER: [-0.559, 0.676, -0.89, 0.54], AURODIUM: [-0.534, 0.65, -0.75, 0.52], CHROMIUM: [-0.357, 0.716, -0.74, 0.52], BRONZIUM: [-0.172, 0.844, -0.63, 0.46], CARBONITE: [0.01, 0.963, -0.65, 0.36] };
+  function untestedHold(h, league) {
+    const f = UNTESTED[league]; if (!f) return null;
+    const q = clamp(h, 0.005, 0.995), z = f[0] + f[1] * Math.log(q / (1 - q));
+    return { h: sigm(z), lo: sigm(z + f[2]), hi: sigm(z + f[3]) };
+  }
+  function untestedSquads(S) {
+    if (!S.HU5 || !S.HU || !S.oppHist || S.oppHist.fmt !== '3v3') return [];
+    const U = S.me.units, own = u => { const x = U[u]; return x && !x.ship && x.relic != null && x.relic >= 5 && !S.locked.has(u); };
+    const known = new Set([...Object.values(S.HU.meta || {}), ...Object.values(S.metaSG || {})].map(m => m.u[0]));
+    (S.all || []).forEach(b => known.add(b.def[0]));
+    const L = {};
+    Object.values(S.HU5.meta).forEach(m => { const k = m.u[0]; if (known.has(k) || !own(k)) return; const o = (L[k] = L[k] || { n: 0, w: 0, sq: [] }); o.n += m.n; o.w += m.n * m.h; o.sq.push(m); });
+    return Object.entries(L).filter(([, o]) => o.n >= 1000).map(([lead, o]) => {
+      // partners come from one squad that was really set in 5v5: first those your own live datacron for this leader names,
+      // then those with an omicron, then the higher relic
+      const dcs = (S.me.dcs || []).filter(dc => dcLive(dc) && dc.ab.some(t => t.type === 4 && t.id === lead)), named = new Set(dcs.flatMap(dc => dc.ab.filter(t => t.type === 4).map(t => t.id)));
+      const sc = u => (named.has(u) ? 100 : 0) + (U[u].omis ? 20 : 0) + U[u].relic;
+      const best = o.sq.map(m => m.u.slice(1).filter(own).sort((a, b) => sc(b) - sc(a) || (a < b ? -1 : 1))).filter(p => p.length >= 2)
+        .sort((a, b) => sc(b[0]) + sc(b[1]) - sc(a[0]) - sc(a[1]))[0];
+      const e = best && untestedHold(o.w / o.n, S.HU5.league);
+      return e ? { squad: [lead, best[0], best[1]], others: best.slice(2), est: e.h, lo: e.lo, hi: e.hi, h5: o.w / o.n, n5: o.n, season5: S.HU5.season, dc: dcs.sort((a, b) => b.lv - a.lv)[0] || null } : null;
+    }).filter(Boolean).sort((a, b) => b.est - a.est).slice(0, 3);
+  }
   function defenceCandidates(S) {
     const { me, all, H, G, atts } = S;
     assignDcs(S);
@@ -1527,6 +1560,8 @@
       const auto = await loadHotUtilsAuto(oppHist.fmt, lgU);
       if (auto && (!pasted || Date.parse(auto.asOf) >= pasted.t)) S.HU = auto;
       else if (pasted) { S.HU = pasted.data; S.HU.meta = rekey(S.HU.meta); }
+      // 3v3 only: this site's 5v5 copy too, for squads with no 3v3 record yet
+      S.HU5 = oppHist.fmt === '3v3' ? await loadHotUtilsAuto('5v5', lgU) : null;
       // squads first found on the meta pages need their counters pages too
       const extra = [...new Set(defenceCandidates(S).slice(0, 24).map(c => c.lead))].filter(L => !(L in S.G));
       if (extra.length) { n = 0; const g2 = await pool(extra, 3, async L => { const r = await globalFor(L, oppHist.fmt); status(`Reading swgoh.gg counters for meta squads: ${++n}/${extra.length}…`); return r; }); extra.forEach((L, i) => (S.G[L] = g2[i] || [])); }
@@ -1748,6 +1783,7 @@
         insight: insEff(c) ? { hold: insEff(c).h, battles: insEff(c).n, datacron: insBandTxt(c) } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null,
         swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null, betterLeadOrder: (c.sgAlt || [])[0] && (!c.sg || c.sgAlt[0].h - c.sg.h >= 0.02) ? { squad: c.sgAlt[0].u, hold: c.sgAlt[0].h, battles: c.sgAlt[0].n } : null })),
       swgohggSquadsSeason: SG.season,
+      untestedSquads: (() => { try { return untestedSquads(S).map(x => ({ squad: x.squad, alsoFit: x.others, estimatedHold: +x.est.toFixed(3), range80: [+x.lo.toFixed(3), +x.hi.toFixed(3)], hold5v5: +x.h5.toFixed(3), battles5v5: x.n5, note: 'estimate from 5v5, no 3v3 battles recorded; not used in scores or swaps' })); } catch (e) { return []; } })(),
       likelyModel: S.likelyFit ? { globalFit: { players: LIKELY_FIT.players, rounds: LIKELY_FIT.rounds, decayPerRound: LIKELY_FIT.w, olderSeasonWeight: LIKELY_FIT.qs, shrinkRounds: LIKELY_FIT.kappa, coefficients: Object.fromEntries(LIKELY_FIT.names.map((n, k) => [n, LIKELY_FIT.coef[k]])), leaveOnePlayerOut: LIKELY_FIT.loo }, backtestTopN: S.likelyFit.top, backtestHitRate: S.likelyFit.hit, oldShareHitRate: S.likelyFit.hitOld } : null,
       decisionBrief: (() => { try { const sl = slotCounts(), R = S.review || defReview(); const sum = c => ({ squad: c.squad, score: +effS(c).toFixed(3), relics: relX(c, c.meta), swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null, insight: insEff(c) ? { hold: insEff(c).h, battles: insEff(c).n } : null });
         const P = S.pkg, pk = x => x && { expectedHolds: +x.exp.toFixed(2), matchups: x.rows.map(r => ({ squad: r.c.squad, attackedBy: r.att ? r.att.squad : 'other teams', hold: +r.hold.toFixed(3), battlesHere: r.n, leagueBattles: r.gN })) };
@@ -2083,7 +2119,9 @@
 
   // ---------- track record: predictions saved at the first scout, checked once swgoh.gg lists the round ----------
   // store.outLog[ev|opp] = { ev, opp, name, fmt, t, likely: [[lead, p]] (first scout, before any ticks), def: [[lead, hold]],
-  // att: [[theirLead, myLead, est]] (latest scout), res: the outcome once found }. The 40 newest are kept.
+  // att: [[theirLead, myLead, est, relic levels you're ahead, speed you're ahead (fastest unit; null if unknown)]] (latest scout), res: the outcome once found }. The 40 newest are kept.
+  // your fastest unit's speed minus theirs, saved with each prediction so the effect of speed can be measured later
+  const spdDiff = (mine, theirs) => { const f = (us, sq) => Math.max(0, ...sq.map(u => (us[u] && us[u].spd) || 0)), a = f(S.me.units, mine), b = f(S.opp.units, theirs); return a && b ? Math.round(a - b) : null; };
   function logPredictions() {
     if (!S || !S.opp || !S.oppHist) return;
     const k = (EVSTART || 0) + '|' + S.opp.ally, L = (store.outLog = store.outLog || {}), e = L[k] || { ev: EVSTART || 0, opp: S.opp.ally, name: S.opp.name, fmt: S.oppHist.fmt, t: Date.now() };
@@ -2091,7 +2129,7 @@
     if (!e.likely && !seenSet().size) e.likely = (S.defs || []).filter(d => !d.ships && d.likely != null).slice(0, 30).map(d => [d.lead, +d.likely.toFixed(3)]);
     const P = S.pkg && (S.pkg.rec || S.pkg.cur);
     if (P) e.def = P.rows.map(r => [r.c.squad[0], +r.hold.toFixed(3)]);
-    e.att = (S.plan || []).filter(p => p.pick && !p.d.ships).map(p => [p.d.lead, p.pick.lead || p.pick.squad[0], +(p.est || 0).toFixed(3)]);
+    e.att = (S.plan || []).filter(p => p.pick && !p.d.ships).map(p => [p.d.lead, p.pick.lead || p.pick.squad[0], +(p.est || 0).toFixed(3), +(p.pick.delta || 0).toFixed(1), spdDiff(p.pick.squad, p.d.squad)]);
     e.u = Date.now(); e.v = VERSION;
     L[k] = e;
     const ks = Object.keys(L).sort((a, b) => (L[b].u || L[b].t) - (L[a].u || L[a].t));
@@ -2385,6 +2423,7 @@
       ${byZoneOrder(R.mine, zs).map(c => (R.outSet.has(c) ? row(c, 'REMOVE', 'warn') : row(c, 'KEEP', 'me'))).join('')}${addDivider(R.swaps.length, 7)}${R.swaps.map(x => row(x.in, 'ADD', 'me')).join('')}</table>
       ${swapNoNote()}${EXPORTING && !defConfirmed() ? '<p class="warn">⚠ Unverified: the saved defence wasn\'t confirmed as matching the game for this round, so the keep/remove/add review may be based on an old list.</p>' : ''}${R.swaps.length ? R.swaps.map((x, i) => swapLine(x, i, true)).join('') : '<p><b class="me">No swaps: nothing free scores clearly better than what you have set.</b></p>'}`;
     }
+    h += untestedH(R);
     h += pkgH();
     // 3. lineup
     if (R.mine.length) {
@@ -2505,6 +2544,16 @@
     if (!(S.plan || []).length) return theirDefBox();
     return `<h3>${no}Attack plan (short)</h3>${theirDefBox()}<table class="stack"><tr><th>Their defence</th><th>Your counter</th><th>Est. win</th></tr>${S.plan.map(p => `<tr><td>${squadH(p.d.squad, 'opp')}<div class="sub">${esc(zoneTxt(p.d))} · ${seenTxt(p.d)}</div></td><td>${p.pick ? squadH(p.pick.squad, 'me') + (p.dcX ? `<div class="sub">with your ${dcNo(p.dcX.dc)} ${dcTxt(p.dcX, '')}</div>` : '') + backupH(p) + cleanupH(p) + speedH(p.pick, p.d) : '<span class="warn">No free counter</span>'}</td><td>${p.pick ? pct(p.est) + (p.pick.conf === 'low' ? ' <span class="warn">⚠ thin</span>' : '') : '–'}</td></tr>`).join('')}</table>`;
   }
+  // squads with no 3v3 record: on screen only when the estimate matches your weakest placed squad, in the export always
+  function untestedH(R) {
+    let l = []; try { l = untestedSquads(S); } catch (e) { console.warn('[GAC Scout+] untested squads', e); }
+    const holds = ((R && R.mine) || []).map(c => c.meta && c.meta.h).filter(x => x != null), low = holds.length ? Math.min(...holds) : 0;
+    if (!EXPORTING) l = l.filter(x => x.est >= low).slice(0, 1);
+    if (!l.length) return '';
+    const att = u => (S.plan || []).find(p => p.pick && p.pick.squad.includes(u));
+    return l.map(x => { const a = x.squad.map(att).find(Boolean);
+      return `<div class="untested"><b class="me">Worth a test, no 3v3 data yet:</b> ${squadH(x.squad, 'me')}<div class="sub">Estimated hold about ${pct(x.est)} (likely ${Math.round(x.lo * 100)}–${Math.round(x.hi * 100)}%), worked out from its 5v5 hold of ${pct(x.h5)} (HotUtils, season ${x.season5}, ${kNum(x.n5)} battles).${x.dc ? ` Your ${dcNo(x.dc)} Lvl ${x.dc.lv} datacron is made for it.` : ''} The two partners are a guess${x.others.length ? `; ${x.others.map(u => esc(nm(u))).join(', ')} also fit` : ''}.${a ? ` ⚠ The attack plan uses one of these units against ${esc(nm(a.d.lead))}.` : ''} Not part of the swaps or scores.</div></div>`; }).join('');
+  }
   // the short Decision brief: one line per defence squad, the swaps, expected holds and the short attack plan
   function briefShort(R, top2, zs) {
     if (!R.mine.length) return `<p class="warn">No ${S.oppHist.fmt} defence saved, so the attack plan below may use teams you've already set. Press <b>Fill from my last round</b> under Your defence (More ▸ Battle plan).</p>` + attackShortH();
@@ -2523,6 +2572,7 @@
     let h = `<table class="stack"><tr><th></th><th>Squad</th><th>Zone</th><th>Datacron</th><th>Deciding hold %</th><th>${S.INS ? esc(insLabel('div')).replace('swgoh.gg ', '') : 'Insight'} · HotUtils · all leagues</th></tr>
       ${byZoneOrder(R.mine, zs).map(c => (R.outSet.has(c) ? line(c, 'REMOVE', 'warn') : line(c, 'KEEP', 'me'))).join('')}${addDivider(R.swaps.length, 6)}${R.swaps.map(x => line(x.in, 'ADD', 'me', x.out)).join('')}</table>`;
     h += (R.swaps.length ? R.swaps.map((x, i) => swapLine(x, i, false)).join('') : '<p><b class="me">No swaps.</b></p>') + swapNoNote();
+    h += untestedH(R);
     const P = S.pkg;
     if (P && P.cur) h += `<p class="sub">Expected holds against ${esc(S.opp.name)}'s attack teams: <b>${P.cur.exp.toFixed(1)}</b> now${P.rec ? `, <b>${P.rec.exp.toFixed(1)}</b> with the swaps` : ''} (out of ${P.cur.rows.length}).</p>`;
     return h + attackShortH();
@@ -2899,7 +2949,7 @@
       VERSION, store, gstore, SHIP, CAP, ALIGN, CATS, OMI, IMG,
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
-      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, defenceCandidates, relLv, relShift, relHold, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
+      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, defenceCandidates, untestedSquads, untestedHold, untestedH, spdDiff, parseRound, relLv, relShift, relHold, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
       speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, nextSeasonOf, loanFreed, myZones, gacCalendar, insightInit, insightSquad, insightJobs, readInsight, INS_CAP, insBandTxt, insOn, setInsOn: v => (store.insOn = v), bestDc, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, viewAtts, tabBar, swapLine, TABS, setExporting: x => (EXPORTING = x), dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;
