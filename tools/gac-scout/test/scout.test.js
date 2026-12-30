@@ -1032,6 +1032,15 @@ test('Insight split: a squad read with, without and across all datacrons is labe
   assert.strictEqual(cd[T.insKey(cd, 3)].dBand, null, 'another strength: the figure for all datacrons, not this one');
   assert.strictEqual(cd[T.insKey(cd, 0)].dBand, null, 'too few without one: not claimed as without');
 });
+test('Insight label follows the figure shown, not the other reading (CodeRabbit, PR 86)', () => {
+  const T = load(), ins = { src: 'ins' }, sq = (dBand, no, x) => ({ dc: {}, meta: ins, dBand, no: { meta: ins, dBand: no }, ...x });
+  assert.strictEqual(T.insBandTxt(sq(null, 0)), 'without', 'datacron used elsewhere, no-datacron battles read');
+  assert.strictEqual(T.insBandTxt(sq(9, null)), 'any', 'datacron used elsewhere, too few without one');
+  assert.strictEqual(T.insBandTxt(sq(9, 0, { useDc: true })), 'with');
+  assert.strictEqual(T.insBandTxt(sq(null, 0, { onDef: true })), 'any');
+  assert.strictEqual(T.insBandTxt({ dc: null, meta: ins, dBand: null }), 'any');
+  assert.strictEqual(T.insBandTxt({ dc: null, meta: ins, dBand: 0 }), 'without');
+});
 test('Insight season: last season of the format until the running one has a week of battles', () => {
   const T = load(), me = { ally: SEAN, league: 'Kyber', division: 2 }, sn = (f, d) => { const t = Date.parse(d); return T.insightInit(f, me, '1', t).sn; };
   assert.strictEqual(sn('3v3', '2026-12-31T06:00:00Z'), 85); assert.strictEqual(sn('3v3', '2027-01-07T06:00:00Z'), 87); assert.strictEqual(sn('5v5', '2026-12-31T06:00:00Z'), 86);
