@@ -1530,6 +1530,7 @@
   const GUILDMSG = {
     out: 'GAC Scout+ is for ANZGC members. Sign in to swgoh.gg with your own account, reload this page, then click the bookmark again.',
     link: 'GAC Scout+ is for ANZGC members. Your swgoh.gg account has no ally code linked, so it can\'t check your guild. Link yours in your swgoh.gg settings, reload this page, then click the bookmark again.',
+    gone: a => `GAC Scout+ is for ANZGC members, and swgoh.gg has no profile for your linked ally code (${fmtAlly(a)}), so it can't check your guild. Sync your profile on swgoh.gg, then try again.`,
     no: p => `GAC Scout+ is for ANZGC members, and swgoh.gg shows ${esc(p.name)} in ${p.guild ? esc(p.guild) : 'no guild'}. Just joined? Update your profile on swgoh.gg, then try again.`,
   };
 
@@ -1554,7 +1555,7 @@
       for (let i = 0; !signed && i < 6; i++) { await sleep(500); signed = signedAlly(document); }
       if (!signed) return status(signed === null ? GUILDMSG.out : GUILDMSG.link, true);
       const acct = await loadRoster(signed);
-      if (!acct) return status(blockedMsg('your profile, so I can\'t check your guild'), true);
+      if (!acct) return status(fails.n ? blockedMsg('your profile, so I can\'t check your guild') : GUILDMSG.gone(signed), true);
       if (!inGuild(acct)) return status(GUILDMSG.no(acct), true);
       status('Loading unit names and both rosters…');
       await loadUnits();
