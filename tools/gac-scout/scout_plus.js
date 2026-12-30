@@ -1066,7 +1066,7 @@
   // my defence candidates, scored against the attack teams they use
   // With GAC Insight, each squad is rated with the datacron you'd put on it (the best one of yours that works for it and
   // isn't already on your defence), and against each of their attack teams with or without the datacron they'd bring.
-  // ---------- squads nobody has recorded in 3v3 yet (3.20.0) ----------
+  // ---------- squads with too little 3v3 record to rate (3.20.0) ----------
   // A new leader (Embo & Keibu, season 87) has no 3v3 hold rate until a season has been played. Its 5v5 hold rate says
   // something about it: over leaders with both, log-odds of the 3v3 hold = a + b x log-odds of the 5v5 hold. Fitted per
   // league on HotUtils' daily copies; lo / hi are the 80% range of the misses. Tested by leaving each leader out: off by
@@ -1783,7 +1783,7 @@
         insight: insEff(c) ? { hold: insEff(c).h, battles: insEff(c).n, datacron: insBandTxt(c) } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null,
         swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null, betterLeadOrder: (c.sgAlt || [])[0] && (!c.sg || c.sgAlt[0].h - c.sg.h >= 0.02) ? { squad: c.sgAlt[0].u, hold: c.sgAlt[0].h, battles: c.sgAlt[0].n } : null })),
       swgohggSquadsSeason: SG.season,
-      untestedSquads: (() => { try { return untestedSquads(S).map(x => ({ squad: x.squad, alsoFit: x.others, estimatedHold: +x.est.toFixed(3), range80: [+x.lo.toFixed(3), +x.hi.toFixed(3)], hold5v5: +x.h5.toFixed(3), battles5v5: x.n5, note: 'estimate from 5v5, no 3v3 battles recorded; not used in scores or swaps' })); } catch (e) { return []; } })(),
+      untestedSquads: (() => { try { return untestedSquads(S).map(x => ({ squad: x.squad, alsoFit: x.others, estimatedHold: +x.est.toFixed(3), range80: [+x.lo.toFixed(3), +x.hi.toFixed(3)], hold5v5: +x.h5.toFixed(3), battles5v5: x.n5, note: 'estimate from 5v5: too few 3v3 battles for the meta lists to rate it; not used in scores or swaps' })); } catch (e) { return []; } })(),
       likelyModel: S.likelyFit ? { globalFit: { players: LIKELY_FIT.players, rounds: LIKELY_FIT.rounds, decayPerRound: LIKELY_FIT.w, olderSeasonWeight: LIKELY_FIT.qs, shrinkRounds: LIKELY_FIT.kappa, coefficients: Object.fromEntries(LIKELY_FIT.names.map((n, k) => [n, LIKELY_FIT.coef[k]])), leaveOnePlayerOut: LIKELY_FIT.loo }, backtestTopN: S.likelyFit.top, backtestHitRate: S.likelyFit.hit, oldShareHitRate: S.likelyFit.hitOld } : null,
       decisionBrief: (() => { try { const sl = slotCounts(), R = S.review || defReview(); const sum = c => ({ squad: c.squad, score: +effS(c).toFixed(3), relics: relX(c, c.meta), swgohggSquads: c.sg ? { hold: c.sg.h, battles: c.sg.n } : null, hotutils: c.hu ? { hold: c.hu.h, battles: c.hu.n } : null, insight: insEff(c) ? { hold: insEff(c).h, battles: insEff(c).n } : null });
         const P = S.pkg, pk = x => x && { expectedHolds: +x.exp.toFixed(2), matchups: x.rows.map(r => ({ squad: r.c.squad, attackedBy: r.att ? r.att.squad : 'other teams', hold: +r.hold.toFixed(3), battlesHere: r.n, leagueBattles: r.gN })) };
@@ -2552,7 +2552,7 @@
     if (!l.length) return '';
     const att = u => (S.plan || []).find(p => p.pick && p.pick.squad.includes(u));
     return l.map(x => { const a = x.squad.map(att).find(Boolean);
-      return `<div class="untested"><b class="me">Worth a test, no 3v3 data yet:</b> ${squadH(x.squad, 'me')}<div class="sub">Estimated hold about ${pct(x.est)} (likely ${Math.round(x.lo * 100)}–${Math.round(x.hi * 100)}%), worked out from its 5v5 hold of ${pct(x.h5)} (HotUtils, season ${x.season5}, ${kNum(x.n5)} battles).${x.dc ? ` Your ${dcNo(x.dc)} Lvl ${x.dc.lv} datacron is made for it.` : ''} The two partners are a guess${x.others.length ? `; ${x.others.map(u => esc(nm(u))).join(', ')} also fit` : ''}.${a ? ` ⚠ The attack plan uses one of these units against ${esc(nm(a.d.lead))}.` : ''} Not part of the swaps or scores.</div></div>`; }).join('');
+      return `<div class="untested"><b class="me">Worth a test, too little 3v3 data to rate:</b> ${squadH(x.squad, 'me')}<div class="sub">Estimated hold about ${pct(x.est)} (likely ${Math.round(x.lo * 100)}–${Math.round(x.hi * 100)}%), worked out from its 5v5 hold of ${pct(x.h5)} (HotUtils, season ${x.season5}, ${kNum(x.n5)} battles).${x.dc ? ` Your ${dcNo(x.dc)} Lvl ${x.dc.lv} datacron is made for it.` : ''} The two partners are a guess${x.others.length ? `; ${x.others.map(u => esc(nm(u))).join(', ')} also fit` : ''}.${a ? ` ⚠ The attack plan uses one of these units against ${esc(nm(a.d.lead))}.` : ''} Not part of the swaps or scores.</div></div>`; }).join('');
   }
   // the short Decision brief: one line per defence squad, the swaps, expected holds and the short attack plan
   function briefShort(R, top2, zs) {
