@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.18.0';
+  const VERSION = '3.19.0';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -563,17 +563,19 @@
   // ---------- swgoh.gg GAC Insight: a few reads, with hard limits ----------
   // swgoh.gg shut off Sean's Insight access on 28 Dec 2026 because of heavy reads by this tool and Claude's studies, then
   // restored it and asked him to use it less. So these limits are fixed, and nothing here may go around them:
-  //   - only for Sean's own account (INS_WHO), only when he presses Scout, never in the background or on a schedule
+  //   - only for people who ticked it on (insOn; it uses their own swgoh.gg login, and their access is what's at stake),
+  //     only when they press Scout, never in the background or on a schedule. On from the start for Sean, who asked for it
   //   - at most INS_CAP requests per opponent and INS_EVENT per event (a week), counted before each request and kept across
   //     page loads
   //   - one at a time, INS_GAP apart, never repeated: a failed read is simply left out
   //   - the first refusal of any kind stops Insight for INS_REST
   // Claude and tests never run this on swgoh.gg: set window.__gacScoutNoInsight = true before loading Scout+ there.
-  const INS_WHO = ['456752632'], INS_CAP = 100, INS_EVENT = 300, INS_GAP = 1500, INS_REST = DAY, INS_KEEP = 5 * DAY;
+  const INS_ON = ['456752632'], INS_CAP = 100, INS_EVENT = 300, INS_GAP = 1500, INS_REST = DAY, INS_KEEP = 5 * DAY;
+  const insOn = ally => (typeof store.insOn === 'boolean' ? store.insOn : INS_ON.includes(String(ally)));
   // which season to read: the running one once its first week is over (before that it has no numbers), else the last one of
   // this format. From the calendar, so no request is needed to find out.
   function insightInit(fmt, me, opp, now = Date.now()) {
-    if (!INS_WHO.includes(String(me.ally)) || (!TEST && window.__gacScoutNoInsight)) return null;
+    if (!insOn(me.ally) || (!TEST && window.__gacScoutNoInsight)) return null;
     if (store.insStop && now < store.insStop) return { off: true };
     const a = gacCalendar(now).activeSeason, sz = fmt === '5v5' ? 5 : 3, run = +a.id.match(/(\d+)$/)[1];
     const league = String(me.league || '').toUpperCase(), dn = me.division | 0;
@@ -598,7 +600,7 @@
     let d = null;
     try {
       const r = await fetch(`/api/v1/gac/battle/battles/?g=1&show_cleanups=false${I.old ? '&exclude_expired_datacrons=true' : ''}&squad_size=${I.sz}&season_id=${I.season}&league=${I.league}&division=${I.div}&d_lead=${squad[0]}&d_member=${squad.slice(1).join(',')}${DQ(dBand)}`, { credentials: 'include' });
-      if (!r.ok) { I.off = true; I.code = r.status; store.insStop = Date.now() + INS_REST; save(); return null; }
+      if (!r.ok) { I.off = true; I.code = r.status; if (r.status !== 401) store.insStop = Date.now() + INS_REST; save(); return null; } // 401: just not signed in
       d = (await r.json()).data || {};
     } catch (e) { I.off = true; return null; }
     const want = sqKey(squad);
@@ -612,6 +614,7 @@
     gstore.leads[key] = { t: Date.now(), v }; gsave();
     return v;
   }
+  const insTick = () => (EXPORTING ? '' : `<label class="confirm"><input type="checkbox" data-act="insok"${insOn(S.me.ally) ? ' checked' : ''}> Use GAC Insight: hold rates from your own division. Adds 2 to 3 minutes and uses your swgoh.gg login. swgoh.gg has cut off an account for heavy use, so Scout+ makes at most ${INS_CAP} requests per opponent and stops if it's refused.</label>`);
   // what's worth asking about, most useful first, defence and attack in turn: suggested additions and the squads they would
   // replace, your defences (lowest-rated first), the other suggestions; and their likely defences, least sure counter first
   const turns = (a, b) => { const out = []; for (let i = 0; i < Math.max(a.length, b.length); i++) { if (a[i]) out.push(a[i]); if (b[i]) out.push(b[i]); } return out; };
@@ -663,7 +666,8 @@
       }
       analyse(S);
     }
-    if (I.off) S.insNote = `swgoh.gg refused a GAC Insight request${I.code ? ` (error ${I.code})` : ''}, so Scout+ stopped asking${I.code ? ' for a day' : ''}.`;
+    if (I.code === 401) S.insNote = `GAC Insight needs you to be signed in to swgoh.gg with access to Insight, so ${any ? 'the reads stopped early and some division figures are missing' : 'this report has no division figures'}.`;
+    else if (I.off) S.insNote = `swgoh.gg refused a GAC Insight request${I.code ? ` (error ${I.code})` : ''}, so Scout+ stopped asking${I.code ? ' for a day' : ''}.`;
   }
   // rows for one attacker from a bucketed Insight result: the bucket you asked for if it has enough battles, else all buckets
   const insRowsFor = (v, k, test, min = 20) => {
@@ -1139,7 +1143,7 @@
         return { mt, gN, gHold, prior, score: 0.5 * prior + 0.5 * vsScore, vs, exactVs: !!(v || mine) };
       };
       const onDef = myDefKeys.has(key), usesDef = !onDef && squad.some(u => S.locked && S.locked.has(u));
-      const myX = onDef ? (S.myDefDc && S.myDefDc[key]) || null : cd ? bestDc(me.dcs, squad, S.myDcRes) : null;
+      const myX = onDef ? (S.myDefDc && S.myDefDc[key]) || null : bestDc(me.dcs, squad, S.myDcRes);
       // the reading for the datacron it has now; if that strength was never read, the squad falls back to HotUtils or the
       // swgoh.gg squads page rather than showing another strength's figure as its own
       const aKey = cd ? insKey(cd, myX ? myX.band : 0) : null;
@@ -1439,8 +1443,9 @@
       for (const c of due.length ? due : pool_) {
         if (S.defPlan.includes(c) || c.squad.some(u => busy.has(u))) continue;
         let dcOk = c.dc && !busyDc.has(c.dc.dc.id), alt = null;
-        // first choice taken: a free datacron of the same strength gives the same Insight figure
-        if (c.dc && !dcOk) { alt = bestDc(S.me.dcs, c.squad, busyDc); if (alt && alt.band === c.dc.band) dcOk = true; else alt = null; }
+        // first choice taken: a free datacron of the same strength gives the same Insight figure; without an Insight
+        // figure the rating doesn't depend on strength, so the best free one will do
+        if (c.dc && !dcOk) { alt = bestDc(S.me.dcs, c.squad, busyDc); if (alt && (c.dBand === undefined || alt.band === c.dc.band)) dcOk = true; else alt = null; }
         const eff = c.dc && !dcOk && c.no ? c.no.score : c.score;
         if (!pick || eff > pick.eff) pick = { c, eff, dcOk, alt };
       }
@@ -1826,7 +1831,7 @@
       <p class="sub">${S.oppHist.battles.length} battles from ${S.oppHist.rounds.length} of their ${S.oppHist.fmt} rounds (seasons ${(S.oppHist.seasons || []).join(', ') || '–'}), plus ${S.myBattles} of your own attacks, blended with swgoh.gg's GAC counters page. <a href="${HOWURL}" target="_blank" rel="noopener">How it works</a></p>
       ${S.liveFmt ? `<p class="sub">Format: ${S.oppHist.fmt}, the GAC event running now.</p>` : S.autoFmt ? `<p class="sub">Format: ${S.oppHist.fmt}, from their latest finished event (no event is running now, or swgoh.gg didn't say which). Pick the format yourself at the top if that's wrong.</p>` : ''}
       ${S.note ? `<p class="warn">${S.note}</p>` : ''}${S.importNote ? `<p class="warn">${S.importNote}</p>` : ''}
-      ${S.INS ? `<p class="sub"><b class="me">Using swgoh.gg GAC Insight for ${nice(S.INS.league)}${S.INS.dn ? ' Division ' + S.INS.dn : ''}</b> (${S.INS.sn ? `season ${S.INS.sn}` : 'this season'}${S.INS.old ? ', the latest of this format with battles; expired datacrons left out' : ''}, exact squads) for counters and defence holds. Up to ${INS_CAP} requests per opponent, split by datacron where there are enough battles; the rest use HotUtils and swgoh.gg.</p>${S.insNote ? `<p class="sub">${S.insNote}</p>` : ''}` : S.insNote ? `<p class="sub">${S.insNote}</p>` : ''}
+      ${S.INS ? `<p class="sub"><b class="me">Using swgoh.gg GAC Insight for ${nice(S.INS.league)}${S.INS.dn ? ' Division ' + S.INS.dn : ''}</b> (${S.INS.sn ? `season ${S.INS.sn}` : 'this season'}${S.INS.old ? ', the latest of this format with battles; expired datacrons left out' : ''}, exact squads) for counters and defence holds. Up to ${INS_CAP} requests per opponent, split by datacron where there are enough battles; the rest use HotUtils and swgoh.gg.</p>${S.insNote ? `<p class="sub">${S.insNote}</p>` : ''}` : S.insNote ? `<p class="sub">${S.insNote}</p>` : ''}${insTick()}
       ${S.HU ? `<p class="sub"><b class="me">${S.INS ? `HotUtils ${nice(S.HU.league)} hold % shown beside Insight's` : `Suggested defence uses HotUtils ${nice(S.HU.league)} hold %`}</b> (season ${S.HU.season}, whole league, live datacrons only${S.HU.auto ? `, loaded automatically, updated ${esc(new Date(S.HU.asOf).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}` : ''})${S.INS ? ', and used for squads where Insight has under 50 battles' : ''}.${S.HU.auto ? '' : ' <a href="#" data-act="hureset">Drop it</a>'}</p>`
         : `<details class="sub"><summary>HotUtils couldn't be loaded automatically. Optional: paste HotUtils' ${nice(leagueName())} defence meta (whole league, live datacrons only${S.INS ? '; shown beside Insight and used where Insight is thin' : ''})</summary>
         <p>1. <a class="lnk" href="${esc(huUrl())}" target="_blank" rel="noopener">Open HotUtils' ${nice(leagueName())} ${S.oppHist.fmt} defence data</a> (a page of raw text).<br>2. On that page press <b>Ctrl+A</b> then <b>Ctrl+C</b> (on a Mac, Cmd).<br>3. Paste it here: <input id="hupaste" placeholder="Paste here" autocomplete="off"></p>
@@ -1857,6 +1862,7 @@
       setSeen([...new Set(leads)]); S.seenOpen = true; replan(); show(tab);
     }));
     out.querySelectorAll('[data-act="defok"]').forEach(cb => (cb.onchange = () => { setDefConfirmed(cb.checked); saveReportSoon(); status(cb.checked ? 'Noted: your saved defence matches the game for this round.' : 'Tick removed: swap advice is marked unverified in the export.'); }));
+    out.querySelectorAll('[data-act="insok"]').forEach(cb => (cb.onchange = () => { store.insOn = cb.checked; save(); status(cb.checked ? 'GAC Insight is on. Press Scout to add it to this report.' : 'GAC Insight is off from the next scout.'); }));
     out.querySelectorAll('[data-act="seenclear"]').forEach(b => (b.onclick = () => { setSeen([]); replan(); show(tab); }));
     out.querySelectorAll('[data-swap]').forEach(b => (b.onclick = () => {
       const R = S.review || defReview(), x = R.swaps[+b.dataset.swap];
@@ -2587,7 +2593,7 @@
     // a suggestion that shares units with a team the attack plan says to hold back
     const heldH = c => { const p = (S.plan || []).find(x => x.cleanup && x.cleanup.c.squad.some(u => c.squad.includes(u))); return p ? `<span class="warn">Shares units with your hold-back team for their ${esc(nm(p.d.lead))}: use it in one place only.</span><br>` : ''; };
     // the datacron line for a suggested defence: which of yours to put on it, or why it's rated without one
-    const dcAdvice = c => c.dBand === undefined ? (S.INS ? '<span class="warn">Not among the squads checked in Insight.</span><br>' : '')
+    const dcAdvice = c => c.dBand === undefined && !(c.useDc && c.dc) ? (S.INS ? '<span class="warn">Not among the squads checked in Insight.</span><br>' : '')
       : c.useDc ? `<b class="me">Put your ${dcTxt(c.dc, '')} on it.</b>${c.dc.band < 9 ? ` <small>(${c.dc.band === 6 ? 'faction' : 'alignment'} tier only)</small>` : ''}${c.dBand == null ? ' <small>(figure covers all datacrons)</small>' : ''}<br>`
       : c.dc ? `<span class="warn">Your ${dcTxt(c.dc, '')} is needed in your attack plan or on another defence, so this is rated ${c.no && !c.no.fallback && c.no.dBand == null ? 'on battles with any datacron' : 'without it'}${c.no && c.no.fallback ? ` (Insight's no-datacron battles couldn't be read, so the hold % below is HotUtils' or swgoh.gg's, not split by datacron)` : ''}.</span><br>`
       : insWith(c) && c.dBand == null ? 'None of your datacrons work for this team; the figure covers all datacrons.<br>' : 'None of your datacrons work for this team, so it is rated without one.<br>';
@@ -2894,7 +2900,7 @@
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
       ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, defenceCandidates, relLv, relShift, relHold, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
-      speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, nextSeasonOf, loanFreed, myZones, gacCalendar, insightInit, insightSquad, insightJobs, readInsight, INS_CAP, insBandTxt, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, viewAtts, tabBar, swapLine, TABS, setExporting: x => (EXPORTING = x), dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
+      speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, nextSeasonOf, loanFreed, myZones, gacCalendar, insightInit, insightSquad, insightJobs, readInsight, INS_CAP, insBandTxt, insOn, setInsOn: v => (store.insOn = v), bestDc, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, viewAtts, tabBar, swapLine, TABS, setExporting: x => (EXPORTING = x), dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;
   }
