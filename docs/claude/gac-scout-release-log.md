@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.17.0** (30 Dec 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.18.0** (30 Dec 2026).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,10 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.18.0 — 30 Dec 2026.** Insight limit raised to 100 requests per opponent and 300 per event, at Sean's request ("Give it a limit of 100"; a less accurate tool is useless to him). swgoh.gg hasn't given a number. The other limits are unchanged (his account only, on press only, 1.5 s apart, no retries, a day off at the first refusal).
+  - `readInsight` reads in two steps: every squad on his defence, every suggested one and every likely defence of theirs once (all datacrons); then those with 100+ battles again by datacron strength (his with the datacron he'd use and without one, theirs with the datacron they'd bring). Under 50 battles in a split, the all-datacron figure stays and is labelled as that.
+  - Not split any more: the attacker's datacron and omicrons, and the usual relic level per squad. Figures say so; a counter only counts as a "backup without a datacron" if the team doesn't use one.
+  - Chromium with stand-in pages: 93 requests over two presses, none twice, about 2.5 minutes the first time.
 - **v3.17.0 — 30 Dec 2026.** GAC Insight back in a small way, at Sean's request (he says swgoh.gg's private message was "use it less").
   - `INS_CAP` 20 requests per opponent, `INS_EVENT` 60 per event, `INS_GAP` 1.5 s, one at a time, no retries, counted before each request and kept in settings; `INS_REST` one day after any refusal; `INS_WHO` only Sean's ally code; `INS_KEEP` answers kept 5 days. One request per squad: his division, all datacron strengths together.
   - `insightJobs` picks what to ask: suggested additions and the squads they replace, his lowest-rated defences, and their likely defences where his counter is least sure.

@@ -984,22 +984,22 @@ test('attack or defence: not once their board is ticked, not with GLs kept for a
 });
 
 // swgoh.gg shut off Sean's Insight access over heavy reads (28 Dec 2026) and restored it on the understanding that it's used
-// less. These tests hold the limits. Never loosen or remove them without Sean saying swgoh.gg agreed.
+// less. These tests hold the limits. 100 per opponent is Sean's number (30 Dec 2026). Never loosen or remove them unless he asks.
 const SEAN = '456752632', NOW = Date.parse('2026-12-31T06:00:00Z');
 const okRes = d => ({ ok: true, status: 200, json: async () => ({ data: d }) });
-test('Insight limits: 20 requests per opponent and 60 per event, one each, still counted after a page reload', async () => {
+test('Insight limits: 100 requests per opponent and 300 per event, one each, still counted after a page reload', async () => {
   const urls = [], storage = {};
   let T = load({ now: NOW, storage, fetch: async u => { urls.push(u); return okRes({ battles: [] }); } });
   const me = { ally: SEAN, league: 'Kyber', division: 2 };
   mkS(T);
   const ask = async (T, opp, tag, n) => { const I = T.insightInit('3v3', me, opp, NOW); I.gap = 0; for (let i = 0; i < n; i++) await T.insightSquad(I, [tag + i, 'B', 'C']); };
-  await ask(T, '1', 'P', 30); assert.strictEqual(urls.length, 20); assert.strictEqual(T.INS_CAP, 20);
-  await ask(T, '1', 'P', 20); assert.strictEqual(urls.length, 20, 'already read: nothing is asked again');
+  await ask(T, '1', 'P', 130); assert.strictEqual(urls.length, 100); assert.strictEqual(T.INS_CAP, 100);
+  await ask(T, '1', 'P', 100); assert.strictEqual(urls.length, 100, 'already read: nothing is asked again');
   assert.ok(urls.every(u => /season_id=CHAMPIONSHIPS_GRAND_ARENA_GA2_EVENT_SEASON_85&league=KYBER&division=20&/.test(u) && /exclude_expired_datacrons=true/.test(u)));
   T = load({ now: NOW, storage: { 'gacScoutPlus:settings': JSON.stringify(T.saved()) }, fetch: async u => { urls.push(u); return okRes({ battles: [] }); } }); mkS(T);
-  await ask(T, '1', 'Q', 5); assert.strictEqual(urls.length, 20, 'the count survives a reload');
-  for (const o of ['2', '1', '3', '4', '5']) await ask(T, o, 'R' + o, 30);
-  assert.strictEqual(urls.length, 60, 'no more than 60 in one event, whoever is scouted');
+  await ask(T, '1', 'Q', 5); assert.strictEqual(urls.length, 100, 'the count survives a reload');
+  for (const o of ['2', '1', '3', '4', '5']) await ask(T, o, 'R' + o, 130);
+  assert.strictEqual(urls.length, 300, 'no more than 300 in one event, whoever is scouted');
 });
 test('Insight limits: the first refusal stops it for a day, with no retry', async () => {
   let n = 0;
@@ -1023,6 +1023,14 @@ test('Insight: one place in the code asks, 1.5 seconds apart', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'scout_plus.js'), 'utf8');
   assert.strictEqual(src.split('\n').filter(l => !/^\s*\/\//.test(l) && /api\/v1/.test(l)).length, 1);
   assert.match(src, /INS_GAP = 1500/);
+});
+test('Insight split: a squad read with, without and across all datacrons is labelled as what it is', () => {
+  const T = load(); mkS(T);
+  const all = { n: 200, h: 0.3, dBand: null, b: { any: [] } }, dc = { ...all, n: 80, h: 0.4, dBand: 9 };
+  const cd = { dcBand: 9, dc, no: { ...all }, low: all, high: all };
+  assert.strictEqual(cd[T.insKey(cd, 9)], dc, 'the datacron it was read with');
+  assert.strictEqual(cd[T.insKey(cd, 3)].dBand, null, 'another strength: the figure for all datacrons, not this one');
+  assert.strictEqual(cd[T.insKey(cd, 0)].dBand, null, 'too few without one: not claimed as without');
 });
 test('Insight season: last season of the format until the running one has a week of battles', () => {
   const T = load(), me = { ally: SEAN, league: 'Kyber', division: 2 }, sn = (f, d) => { const t = Date.parse(d); return T.insightInit(f, me, '1', t).sn; };

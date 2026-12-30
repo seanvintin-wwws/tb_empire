@@ -113,7 +113,7 @@ See `docs/claude/rote-next-updates.md`.
 ## GAC Scout+
 
 ### Files, build, tests
-- Edit the readable source `tools/gac-scout/scout_plus.js` (one big IIFE; `const VERSION` near the top; current main is 3.17.0). Bump VERSION for each release.
+- Edit the readable source `tools/gac-scout/scout_plus.js` (one big IIFE; `const VERSION` near the top; current main is 3.18.0). Bump VERSION for each release.
 - Build: `node tools/gac-scout/build.js` writes `js/gac-scout-plus.js` and `gac-scout.html`.
 - Tests: `node --test tools/gac-scout/test/scout.test.js`. `.github/workflows/gac-scout-tests.yml` runs them and the build on every pull request that touches `tools/gac-scout/`.
 - `.github/workflows/hotutils.yml` runs daily (19:23 UTC) and commits `data/hotutils/*.js` ("HotUtils meta for GAC Scout+" commits). Leave those commits alone.
@@ -147,7 +147,7 @@ HotUtils shows in every ground zone; that gives the "matches the game" tick, any
   1. swgoh.gg GAC Insight for his league and division: from his Scout+ report, or ask him to look it up. Claude never opens Insight itself. If there's no figure, say so.
   2. HotUtils squad meta for his league (his GAC overview at hotutils.com/apps/gac?tab=overview shows his actual in-game defence).
   3. https://swgoh.gg/gac/squads/?sort=percent
-- **GAC Insight: Claude never touches it; Scout+ asks a little.** swgoh.gg shut off Sean's access on 28 Dec 2026 over heavy requests from Claude's studies and Scout+, then restored it. Their public reply asked to keep the tool off Insight; Sean says a later private message was "use it less" (30 Dec 2026). So Scout+ makes at most 20 Insight requests per opponent and 60 per event, only for his account, only when **he** presses Scout, and stops for a day at the first refusal. Don't loosen those limits or remove their tests unless he says swgoh.gg agreed. No Insight studies, scripts, scheduled checks or Claude browser sessions. If Claude must run Scout+ on swgoh.gg, set `window.__gacScoutNoInsight = true` first, and keep test scouts to one or two (he told Claude to stop spamming the site).
+- **GAC Insight: Claude never touches it; Scout+ asks a little.** swgoh.gg shut off Sean's access on 28 Dec 2026 over heavy requests from Claude's studies and Scout+, then restored it. Their public reply asked to keep the tool off Insight; Sean says a later private message was "use it less" (30 Dec 2026). So Scout+ makes at most 100 Insight requests per opponent and 300 per event (Sean's number, 30 Dec 2026; swgoh.gg gave none), only for his account, only when **he** presses Scout, and stops for a day at the first refusal. Don't loosen those limits or remove their tests unless Sean asks. No Insight studies, scripts, scheduled checks or Claude browser sessions. If Claude must run Scout+ on swgoh.gg, set `window.__gacScoutNoInsight = true` first, and keep test scouts to one or two (he told Claude to stop spamming the site).
 - Check he owns the datacron a hold % assumes (https://swgoh.gg/p/456752632/datacrons/).
 - **Compare every strong team as defence and as attack** before giving it a job (Sean, 29 Dec 2026: The Mandalorian and Grogu, an 86% hold, had been kept for a 42% attack). His saved defence can predate new units: check for strong defences missing from it.
 - Only suggest swapping a defence out if he won't need it for attack against this opponent. Confirm his actual in-game defence (his screenshots or HotUtils overview) first; Scout+'s saved list can lag.
