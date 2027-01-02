@@ -60,8 +60,9 @@
 
   // ---------- missions ----------
   // does a unit meet the mission's rules (side, faction, ships vs characters)?
+  // a unit that's newer than js/rote-units.js has no known side or faction, so it only fits where the mission asks for neither
   function fits(id, T) {
-    var c = CAT[id]; if (!c) return !!(RC.units[id] && RC.units[id].ship === T.ships);
+    var c = CAT[id]; if (!c) return !T.align && !T.strict && !T.cat && !!RC.units[id] && RC.units[id].ship === T.ships;
     var u = RC.units[id]; if (u && u.ship !== T.ships) return false;
     if (T.align && !(c.a === T.align || (!T.strict && c.a === 'N'))) return false;
     if (T.strict && c.a !== T.strict) return false;

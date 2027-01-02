@@ -70,9 +70,11 @@ node tools/guide/dump_old.js
 node tools/guide/build.js "Nov 2026"
 node tools/rote/build_teams.js
 ```
-- `dump_old.js` writes `tools/guide/old.json` (git-ignored). It can print an unhandled error from `js/gac-scout-plus.js`; old.json is still written. That error stops a `&&` chain, so run the commands one at a time.
+- `dump_old.js` writes `tools/guide/old.json` (git-ignored). It stops with an error if a planet file can't be read.
 - Always pass `"Nov 2026"` (the guide date shown on the map). Without it, build.js writes today's date instead.
-- `build_teams.js` prints anything it couldn't understand and any team that breaks a mission's rules. The only known one is `tatooine:c5 [map] Gungans -> more than 3 units` (pre-existing). Anything else new must be fixed.
+- `build_teams.js` stops with an error, and leaves `js/rote-teams.js` as it was, if a planet file can't be read, a name isn't understood, a mission disappears or a team newly breaks a mission's rules. The one known bad team is in its `KNOWN_BAD` list. Removing a mission on purpose: add `--removed-ok`.
+- `.github/workflows/generated-files.yml` rebuilds the ROTE files and Scout+ on every pull request that touches them, and fails if the committed copies differ.
+- **New unit in the game**: add it to `js/rote-units.js` and bump its `?v=`. Until then the roster check won't use it to fill a slot that needs a side or faction.
 - Check with `git diff` that only the missions you meant to change moved.
 
 ### Map rules (Sean's)
