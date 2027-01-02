@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const SRC = fs.readFileSync(process.env.GAC_SRC || path.join(__dirname, '..', 'scout_plus.js'), 'utf8');
 
-function load({ storage = {}, fetch, now } = {}) {
+function load({ storage = {}, fetch, now, DOMParser } = {}) {
   const T = {}, ls = new Map(Object.entries(storage));
   // now: fix the clock for tests whose result depends on today's date
   const FixedDate = now === undefined ? Date : class extends Date {
@@ -14,7 +14,7 @@ function load({ storage = {}, fetch, now } = {}) {
     static now() { return now; }
   };
   const ctx = {
-    __gacScoutTest: T, console, fetch, Date: FixedDate,
+    __gacScoutTest: T, console, fetch, DOMParser, Date: FixedDate,
     location: { hostname: 'swgoh.gg', pathname: '/' },
     localStorage: { getItem: k => (ls.has(k) ? ls.get(k) : null), setItem: (k, v) => { if (T.failWrites) throw new Error('full'); ls.set(k, String(v)); }, removeItem: k => ls.delete(k) },
     setTimeout, clearTimeout,
@@ -1154,4 +1154,68 @@ test('guild check: by guild id, not name; Sean always allowed; no guild is refus
   assert.strictEqual(await get({}), false);
   const T = load(); assert.strictEqual(T.inGuild({ ally: '456752632', guildId: '' }), true); assert.strictEqual(T.inGuild(null), false);
   assert.match(T.GUILDMSG.no({ name: '<b>x', guild: '' }), /&lt;b/);
+});
+
+// ---- pages that don't answer, don't exist or can't be read (3.21.1, Codex review Jan 2027)
+const never = () => new Promise(() => {});
+test('a request that never answers is dropped, tried once more, and reported', async () => {
+  let n = 0;
+  const T = load({ fetch: () => { n++; return never(); } }); T.setReqMs(5);
+  assert.strictEqual(await T.get('/x'), null);
+  assert.strictEqual(n, 2); assert.strictEqual(T.fails.n, 1); assert.match(T.loadNote(), /didn't load \(error no answer\)/);
+});
+test('a body that never finishes is dropped too', async () => {
+  const T = load({ fetch: async () => ({ ok: true, status: 200, text: never }) }); T.setReqMs(5); T.fails.waited = 45000;
+  assert.strictEqual(await T.get('/x'), null); assert.strictEqual(T.fails.codes['no answer'], 1);
+});
+test('after 6 requests in a row with no answer, the scout stops asking; any answer resets the count', async () => {
+  let n = 0, ok = false;
+  const T = load({ fetch: () => { n++; return ok ? Promise.resolve({ ok: true, status: 200, text: async () => 'hi' }) : never(); } });
+  T.setReqMs(2); T.fails.waited = 45000;
+  for (let i = 0; i < 5; i++) await T.get('/x');
+  ok = true; assert.strictEqual(await T.get('/x'), 'hi'); assert.strictEqual(T.fails.slow, 0);
+  ok = false; n = 0; for (let i = 0; i < 20; i++) await T.get('/x');
+  assert.strictEqual(n, 6); assert.strictEqual(T.fails.n, 25);
+});
+test('Insight: no answer stops it for this scout, with no retry', async () => {
+  let n = 0;
+  const T = load({ now: NOW, fetch: () => { n++; return never(); } }); mkS(T); T.setReqMs(5);
+  const I = T.insightInit('3v3', { ally: SEAN, league: 'Kyber', division: 2 }, '1', NOW); I.gap = 0;
+  for (const x of ['A', 'D']) assert.strictEqual(await T.insightSquad(I, [x, 'B', 'C']), null);
+  assert.strictEqual(n, 1); assert.strictEqual(I.slow, true);
+});
+test('not found counts as a page that did not load only where the page should exist', async () => {
+  const T = load({ fetch: async () => ({ ok: false, status: 404, headers: { get: () => null } }) });
+  await T.get('/api/player/1/', 'json'); assert.strictEqual(T.fails.n, 0);
+  assert.deepStrictEqual(plain(await T.globalFor('REY', '3v3')), []);
+  assert.strictEqual(T.fails.n, 1); assert.match(T.loadNote(), /error 404/);
+});
+// a stand-in page: just the text of <main>, plus whatever each selector should find
+const page = (text, find = {}) => class { parseFromString() { return { title: "Opp's GAC History", querySelector: q => (q === 'main' ? (text == null ? null : { textContent: text }) : (find[q] || [])[0] || null), querySelectorAll: q => find[q] || [] }; } };
+const okText = async () => ({ ok: true, status: 200, text: async () => '<html>' });
+test('counters page: an empty list is kept, an unreadable page is reported and not kept', async () => {
+  let T = load({ fetch: okText, DOMParser: page('Season: 86 - 5v5 No results found. Add unit') });
+  await T.globalFor('BIBFORTUNA', '5v5');
+  assert.strictEqual(T.fails.odd, 0); assert.ok(T.gstore.leads['BIBFORTUNA|5v5']);
+  T = load({ fetch: okText, DOMParser: page('Season: 86 - 5v5 something new') });
+  await T.globalFor('REY', '5v5');
+  assert.strictEqual(T.fails.odd, 1); assert.ok(!T.gstore.leads['REY|5v5']); assert.match(T.loadNote(), /couldn't be read/);
+});
+test('round page: battles with no heading are left out, never counted as attacks', async () => {
+  const T = load({ fetch: okText, DOMParser: page('Round 1', { '.gac-counters-battle-summary': [{}] }) });
+  assert.strictEqual(await T.parseRound({ h: '/r/' }, 'Opp'), null); assert.strictEqual(T.fails.odd, 1);
+});
+test('history page: seasons listed but no rounds found means a changed page; nothing listed is an empty history', async () => {
+  let T = load({ fetch: okText, DOMParser: page('Season 86 (5v5)') });
+  assert.strictEqual((await T.loadHistory('2', '5v5')).odd, true);
+  T = load({ fetch: okText, DOMParser: page('Nothing here yet') });
+  assert.strictEqual((await T.loadHistory('2', '5v5')).odd, false); assert.strictEqual(T.fails.odd, 0);
+});
+test('a page that loads without its main part is reported, whichever page it is', async () => {
+  for (const read of [T => T.parseRound({ h: '/r/' }, 'Opp'), T => T.globalFor('REY', '5v5'), T => T.loadMetaSG('5v5'), T => T.loadSets(), T => T.loadHistory('2', '5v5')]) {
+    const T = load({ fetch: okText, DOMParser: page(null) });
+    await read(T); assert.strictEqual(T.fails.odd, 1, String(read));
+  }
+  const T = load({ fetch: okText, DOMParser: page('Datacrons') });
+  await T.loadSets(); assert.strictEqual(T.fails.odd, 1, 'a datacron page with no sets on it');
 });

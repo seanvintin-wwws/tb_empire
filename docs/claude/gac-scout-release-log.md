@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.21.0** (30 Dec 2026).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.21.1** (2 Jan 2027).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,11 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.21.1 — 2 Jan 2027.** From a Codex review of the repo, checked by Claude first. No new requests to swgoh.gg.
+  - A request with no answer after 30 seconds is dropped and tried once more; after 6 in a row the scout stops asking. Before, one stuck request left Scout waiting forever. The Insight read has the same time limit and is never repeated.
+  - Counters, round, squads and datacron pages that answer 404 now count as "didn't load".
+  - Pages that load but can't be read (swgoh.gg changed its layout) get their own warning and aren't kept in the cache. swgoh.gg's own "No results found" is a real empty list. A round with no "'s attacks / 's defenses" heading is left out; before, every battle in it counted as an attack.
+  - Codex points not acted on: omicron mode (every omicron the ROTE teams need is Territory Battle only, checked on swgoh.gg), the planner's 12-combination limit (no team reaches it), calendar and odds checks (format can be set by hand; Sean said no to an accuracy panel), HotUtils age (already on screen).
 - **v3.21.0 — 30 Dec 2026.** ANZGC members only, at Sean's request. Each scout reads the signed-in ally code from swgoh.gg's account menu (no request) and checks that profile's guild id. Not signed in, no linked ally code or another guild: a message and nothing else loads. A failed profile read also refuses. One extra profile request only when the ally code typed in differs from the signed-in one. Sean is always allowed (`ALLOW`). It stops casual sharing only: the source is public.
 - **v3.20.0 — 30 Dec 2026.** Sean asked how to fix the three known gaps before posting to the guild. No new requests to swgoh.gg.
   - **Squads with no 3v3 record** (`untestedSquads`, `untestedH`): a leader set in 5v5 but never in 3v3 gets an estimated hold from its 5v5 figure (`UNTESTED`, fitted per league, `tools/gac-scout/untested-study`), shown as "Worth a test" with an 80% range. On screen only when it matches the weakest placed squad; always in the export and JSON (`untestedSquads`). Never in scores, swaps or the attack plan. Embo & Keibu: about 23% (11 to 34%).
