@@ -1613,7 +1613,7 @@
       const cfg = gacConfig(), pickFmt = $('#fmt').value || undefined, live = pickFmt ? null : liveFormat(cfg);
       const wantFmt = pickFmt || live || undefined;
       const oppHist = await loadHistory(oppAlly, wantFmt);
-      if (oppHist.failed) return status(blockedMsg(`${esc(opp.name)}'s GAC history`), true);
+      if (oppHist.failed) return status(fails.odd && !fails.n ? loadNote() : blockedMsg(`${esc(opp.name)}'s GAC history`), true);
       const myHist = await loadHistory(myAlly, oppHist.fmt);
       S = { me, opp, myHist, oppHist, G: {}, HU: null, INS: null, metaSG: {}, filter: 'own', rank: store.rank || 'odds', keepGL: store.keepGL !== false, autoFmt: !wantFmt, liveFmt: !!live };
       const imp = takeImport(me, oppAlly, oppHist.fmt), md = myDefStore(oppHist.fmt) || {};
