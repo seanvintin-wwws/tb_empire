@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.21.1** (2 Jan 2027).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.22.0** (2 Jan 2027).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,12 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.22.0 — 2 Jan 2027.** Counters outside swgoh.gg's top 50, at Sean's request. Normal counters pages only: no extra Insight requests.
+  - A counters page lists its 50 most seen matchups, shared by every squad that leader has, and has no page 2. `&d_member=A,B` gives the exact squad its own 50 (GL Rey / Ben Solo / Rey, 3v3 season 85: 1 matchup on the leader's page, 35 on its own).
+  - `exactJobs` looks up their likely defences as exact squads: ticked teams first, then most likely, at most 20 pages a scout (`EXACT_MAX`), kept 3 days, and only when the leader's page is full.
+  - With Insight on, its division figures stay in charge. A counter Insight has no battles for is added from the exact-squad page when that has 20+ battles, labelled swgoh.gg.
+  - Blank pages now give the "couldn't be read" warning, and the Confidence line says "couldn't be read" instead of "didn't load" for them.
+  - Insight stays on in Scout+: Sean, 2 Jan 2027, "an integral part of the tool". Don't suggest turning it off.
 - **v3.21.1 — 2 Jan 2027.** From a Codex review of the repo, checked by Claude first. No new requests to swgoh.gg.
   - A request with no answer after 30 seconds is dropped and tried once more; after 6 in a row the scout stops asking. Before, one stuck request left Scout waiting forever. The Insight read has the same time limit and is never repeated.
   - Counters, round, squads and datacron pages that answer 404 now count as "didn't load".
