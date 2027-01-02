@@ -36,7 +36,9 @@ jobs:
         run: node tools/gac-scout/build.js
       - name: Compare with the committed copies
         run: |
-          if ! git diff --exit-code --stat -- js gac-scout.html; then
+          changes=$(git status --porcelain --untracked-files=all -- js gac-scout.html) # also sees a built file that was deleted
+          if [ -n "$changes" ]; then
+            echo "$changes"
             echo "::error::A built file doesn't match its source. Run the build commands in CLAUDE.md and commit the result."
             exit 1
           fi
