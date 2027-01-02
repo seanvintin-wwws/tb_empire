@@ -1160,9 +1160,9 @@ test('guild check: by guild id, not name; Sean always allowed; no guild is refus
 const never = () => new Promise(() => {});
 test('a request that never answers is dropped, tried once more, and reported', async () => {
   let n = 0;
-  const T = load({ fetch: () => { n++; return never(); } }); T.setReqMs(5); T.fails.waited = 45000 - 1;
+  const T = load({ fetch: () => { n++; return never(); } }); T.setReqMs(5);
   assert.strictEqual(await T.get('/x'), null);
-  assert.ok(n <= 2); assert.strictEqual(T.fails.n, 1); assert.match(T.loadNote(), /didn't load \(error no answer\)/);
+  assert.strictEqual(n, 2); assert.strictEqual(T.fails.n, 1); assert.match(T.loadNote(), /didn't load \(error no answer\)/);
 });
 test('a body that never finishes is dropped too', async () => {
   const T = load({ fetch: async () => ({ ok: true, status: 200, text: never }) }); T.setReqMs(5); T.fails.waited = 45000;
@@ -1191,7 +1191,7 @@ test('not found counts as a page that did not load only where the page should ex
   assert.strictEqual(T.fails.n, 1); assert.match(T.loadNote(), /error 404/);
 });
 // a stand-in page: just the text of <main>, plus whatever each selector should find
-const page = (text, find = {}) => class { parseFromString() { return { title: "Opp's GAC History", querySelector: q => (q === 'main' ? { textContent: text } : (find[q] || [])[0] || null), querySelectorAll: q => find[q] || [] }; } };
+const page = (text, find = {}) => class { parseFromString() { return { title: "Opp's GAC History", querySelector: q => (q === 'main' ? (text == null ? null : { textContent: text }) : (find[q] || [])[0] || null), querySelectorAll: q => find[q] || [] }; } };
 const okText = async () => ({ ok: true, status: 200, text: async () => '<html>' });
 test('counters page: an empty list is kept, an unreadable page is reported and not kept', async () => {
   let T = load({ fetch: okText, DOMParser: page('Season: 86 - 5v5 No results found. Add unit') });
@@ -1210,4 +1210,12 @@ test('history page: seasons listed but no rounds found means a changed page; not
   assert.strictEqual((await T.loadHistory('2', '5v5')).odd, true);
   T = load({ fetch: okText, DOMParser: page('Nothing here yet') });
   assert.strictEqual((await T.loadHistory('2', '5v5')).odd, false); assert.strictEqual(T.fails.odd, 0);
+});
+test('a page that loads without its main part is reported, whichever page it is', async () => {
+  for (const read of [T => T.parseRound({ h: '/r/' }, 'Opp'), T => T.globalFor('REY', '5v5'), T => T.loadMetaSG('5v5'), T => T.loadSets(), T => T.loadHistory('2', '5v5')]) {
+    const T = load({ fetch: okText, DOMParser: page(null) });
+    await read(T); assert.strictEqual(T.fails.odd, 1, String(read));
+  }
+  const T = load({ fetch: okText, DOMParser: page('Datacrons') });
+  await T.loadSets(); assert.strictEqual(T.fails.odd, 1, 'a datacron page with no sets on it');
 });

@@ -86,7 +86,11 @@
     fails.n++; inc(fails.codes, code);
     return null;
   }
-  const getDoc = async (url, must) => { const t = await get(url, 'text', 4, must); return t ? new DOMParser().parseFromString(t, 'text/html') : null; };
+  const getDoc = async (url, must) => {
+    const t = await get(url, 'text', 4, must), doc = t ? new DOMParser().parseFromString(t, 'text/html') : null;
+    if (must && doc && !doc.querySelector('main')) { fails.odd++; return null; } // loaded, but not a page we know
+    return doc;
+  };
   async function pool(items, n, fn) {
     const out = new Array(items.length); let i = 0;
     await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
@@ -427,7 +431,7 @@
   }
 
   async function loadHistory(ally, wantFmt) {
-    const doc = await getDoc(`/p/${ally}/gac-history/`);
+    const doc = await getDoc(`/p/${ally}/gac-history/`, true);
     if (!doc) return { name: ally, rounds: [], battles: [], fmt: wantFmt || '3v3', seasons: [], failed: true };
     const owner = (doc.title.match(/^(.*?)'s GAC History/) || [, ally])[1];
     const links = []; let season = null, fmt = null;
@@ -488,6 +492,7 @@
       if (nm) map[m[1]] = { n: nm[1], active: nm[2] === 'Active', exp: dt ? new Date(dt[1]).getTime() : 0 };
     });
     if (Object.keys(map).length) { gstore.sets = { t: Date.now(), map }; gsave(); }
+    else { fails.odd++; return (gstore.sets && gstore.sets.map) || map; }
     return map;
   }
 
@@ -3023,7 +3028,7 @@
       VERSION, store, gstore, SHIP, CAP, ALIGN, CATS, OMI, IMG,
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
-      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, get, globalFor, loadHistory, loadMetaSG, fails, loadNote, setReqMs: x => (REQ_MS = x), defenceCandidates, untestedSquads, untestedHold, untestedH, spdDiff, signedAlly, inGuild, GUILDMSG, parseRound, relLv, relShift, relHold, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
+      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, get, globalFor, loadHistory, loadMetaSG, loadSets, fails, loadNote, setReqMs: x => (REQ_MS = x), defenceCandidates, untestedSquads, untestedHold, untestedH, spdDiff, signedAlly, inGuild, GUILDMSG, parseRound, relLv, relShift, relHold, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
       speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, nextSeasonOf, loanFreed, myZones, gacCalendar, insightInit, insightSquad, insightJobs, readInsight, INS_CAP, insBandTxt, insOn, setInsOn: v => (store.insOn = v), bestDc, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, viewAtts, tabBar, swapLine, TABS, setExporting: x => (EXPORTING = x), dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;
