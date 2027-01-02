@@ -21,7 +21,7 @@ textarea{width:100%;height:80px;font:11px/1.3 ui-monospace,monospace;background:
 details{margin-top:14px}summary{cursor:pointer;color:#8cc8ff}
 </style></head><body>
 <h1>GAC Scout<span>+</span></h1>
-<p class="lead">Scout your Grand Arena opponent in one click on swgoh.gg. Version 3.22.0. For ANZGC members only.</p>
+<p class="lead">Scout your Grand Arena opponent in one click on swgoh.gg. Version 3.22.1. For ANZGC members only.</p>
 <div class="grid">
 <div class="f"><b>Counter odds</b><p>Your two GAC histories blended with swgoh.gg's counters page, matched to their exact defence squad when there's enough data, and adjusted for your relic levels.</p></div>
 <div class="f"><b>Battle plan</b><p>The best combination of your counters against the defences they usually set, never reusing a unit or anything on your defence.</p></div>
@@ -80,7 +80,7 @@ details{margin-top:14px}summary{cursor:pointer;color:#8cc8ff}
 <li><b>Suggested defence</b>: meta squads you own at R5+ plus squads from the histories, scored half on meta hold %, half against the attack teams they use. A ranking guide, not a calibrated chance. GLs left out while the switch is on.</li>
 <li><b>Two hold-% sources</b>, always exact squad, leader first: HotUtils (whole league, live datacrons; a daily copy kept on this site, or pasted) and the swgoh.gg squads page (all leagues). ⚠ marks a better lead order. Counters never come from HotUtils. swgoh.gg GAC Insight (your own division) is added if you tick it on. It uses your swgoh.gg login and stops at 100 requests per opponent, because swgoh.gg cuts off heavy use.</li>
 <li><b>Datacrons</b>: a datacron counts for a squad by alignment (tier 3), faction (6) or a named character (9). Each of your defence squads gets one (character matches first), never shared and kept out of attacks; the rest go to attacks, then the suggested defence. Theirs go to their likely defences, then attack teams. Expired sets are left out.</li>
-<li><b>Omicrons</b>: GAC ones only. Their defences are assumed to have all they can take; yours use only the ones you have, and battles with ones you lack are removed where there are enough.</li>
+<li><b>Omicrons</b>: not in the hold or win percentages, which count battles with and without them. If a team depends on an omicron, check who has it.</li>
 <li><b>Speed</b>: the fastest unit on each side, from swgoh.gg (mods included). Flagged at 30+ speed, or when their team averages 20+ more speed from mods per unit; neither changes the win %.</li>
 <li><b>Export</b> saves every tab plus JSON, with instructions for an AI; the short version suits free tiers. Upload the file rather than pasting.</li>
 <li><b>Can't see</b>: mods beyond speed, turn meter luck, defences nobody attacked, and the event in progress. Everything runs in your browser.</li>
@@ -92,7 +92,7 @@ details{margin-top:14px}summary{cursor:pointer;color:#8cc8ff}
 <li><b>Est. for you</b> starts from the swgoh.gg win rate, adds the battles in your two histories, and is nudged for the relic gap (about 4 points a level around 50%, less near the top) between your counter and their defence. Each figure is labelled solid, some or thin data.</li>
 <li>It runs on swgoh.gg itself and reads the same public pages you can open, from your own browser. Nothing is sent anywhere else. HotUtils' public league meta is copied to this site once a day so the tool can read it.</li>
 <li>The bookmark loads the tool's code from this site (GitHub Pages) each time you click it. The source is in the <a href="https://github.com/seanvintin-wwws/tb_empire/tree/main/tools/gac-scout" style="color:#8cc8ff">tools/gac-scout</a> folder of the repository.</li>
-<li>Datacrons aren't in the win %: check the Datacron edge table in the export. Your opponent's defences are assumed to have every GAC omicron (worst case). Mods aren't in the odds either (only a speed warning), so treat them as a guide. For what to build on your own account, see <a href="https://ahnaldt101.com/swgoh/datacrons" style="color:#8cc8ff">AhnaldT101's datacron guide</a>.</li>
+<li>Datacrons aren't in the win %: check the Datacron edge table in the export. Omicrons aren't in the odds, and neither are mods (only a speed warning), so treat the odds as a guide. For what to build on your own account, see <a href="https://ahnaldt101.com/swgoh/datacrons" style="color:#8cc8ff">AhnaldT101's datacron guide</a>.</li>
 <li>Made for ANZGC by FireFight.</li>
 </ul>
 <script>
