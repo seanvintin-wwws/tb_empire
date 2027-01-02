@@ -87,7 +87,7 @@ HotUtils: Sean turned on Grand Arena player events (Discord DM reminders, Accoun
 
 **Data sources**: player API (units incl. omicrons and stats, datacrons, league/division); `/api/characters/`, `/api/abilities/`; GAC history pages (battle cards with datacron JSON, zones); counters pages; squads page; datacron catalogue; Insight API (`/api/v1/gac/battle/battles/?…&d_lead=X&d_member=A,B`, hold = 1 − percentage; filters `d_has_datacron`, `d_datacron_tier=MIN:MAX`, `d_omicron_skill_key=UNIT:skill`; division code (6 − div) × 5; under 150 battles → whole league; 429 throttling → falls back after six refusals).
 
-**Datacron and omicron model**: band = alignment (3) / faction (6) / named character (9+). Each of his defence squads gets one datacron (never shared, kept out of attacks); the rest go to attacks then the suggested defence. A freed datacron is only loaned to an incoming squad if it doesn't lower its rating. Their defences are assumed to have every GAC omicron; his use only the ones he has. Expired sets excluded.
+**Datacron and omicron model**: band = alignment (3) / faction (6) / named character (9+). Each of his defence squads gets one datacron (never shared, kept out of attacks); the rest go to attacks then the suggested defence. A freed datacron is only loaned to an incoming squad if it doesn't lower its rating. Omicrons aren't in any figure since 3.16.0 (Insight is read for all omicrons together), so judge them by hand. Expired sets excluded.
 
 **Scoring**: counter estimate = Insight/swgoh.gg rate (worth up to 30 battles) + histories, ±4% per relic, capped ±12%. Defence score = 50% meta hold + 50% vs their attackers. Battle plan: see release log v3.8.2–3.8.3.
 

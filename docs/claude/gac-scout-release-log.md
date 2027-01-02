@@ -1,6 +1,6 @@
 # GAC Scout+ release log (newest first)
 
-Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.22.0** (2 Jan 2027).
+Read with gac-knowledge.md. Where they differ, this log is newer. **Live on main: v3.22.1** (2 Jan 2027).
 
 ## Season 85 round 2 vs Pyxroy — defence (21 Nov 2026)
 - Scout+ v3.7.7 suggested Veers → Dash Rendar / L3-37 / Vandor Chewbacca. Bad call: Dash lower on HotUtils (14% vs 16%), not on swgoh.gg squads, Insight whole-league vs Veers' Div 3 figure, and the package check said 1.9 → 1.7 expected holds. Fixed in v3.7.8.
@@ -17,6 +17,7 @@ Full clear, **2,038 to 0**. One loss: Leia / Drogan / R2 into GL Ahsoka / Ezra (
 - Their in-game zones: South = GL Ahsoka, Baylan, GL Rey, Amidala, Qui-Gon; North = Kelleran, Tuskens, Grievous/B2/STAP, Stranger, Barriss; Trap = Palpatine/Mara/Vader DE, Saw/Luthen/Kleya, Third Sister/GI/Seventh, Thrawn/Scorch/Tarkin, Cassian (U)/Cinta/Vel.
 
 ## Releases
+- **v3.22.1 — 2 Jan 2027.** The install page said omicrons were counted (theirs all assumed, battles with ones you lack removed). That stopped in 3.16.0, so it now says they aren't in the percentages. Removed the leftover omicron code, and with it the `/api/abilities/` download: one less request per scout. Figures don't change. CodeRabbit's point about missing omicrons on placed squads (#68) no longer applies.
 - **v3.22.0 — 2 Jan 2027.** Counters outside swgoh.gg's top 50, at Sean's request. Normal counters pages only: no extra Insight requests.
   - A counters page lists its 50 most seen matchups, shared by every squad that leader has, and has no page 2. `&d_member=A,B` gives the exact squad its own 50 (GL Rey / Ben Solo / Rey, 3v3 season 85: 1 matchup on the leader's page, 35 on its own).
   - `exactJobs` looks up their likely defences as exact squads: ticked teams first, then most likely, at most 20 pages a scout (`EXACT_MAX`), kept 3 days, and only when the leader's page is full.
