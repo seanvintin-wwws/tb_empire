@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.21.1';
+  const VERSION = '3.22.0';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -88,7 +88,7 @@
   }
   const getDoc = async (url, must) => {
     const t = await get(url, 'text', 4, must), doc = t ? new DOMParser().parseFromString(t, 'text/html') : null;
-    if (must && doc && !doc.querySelector('main')) { fails.odd++; return null; } // loaded, but not a page we know
+    if (must && (t === '' || (doc && !doc.querySelector('main')))) { fails.odd++; return null; } // loaded, but blank or not a page we know
     return doc;
   };
   async function pool(items, n, fn) {
@@ -751,28 +751,44 @@
     });
     return rows;
   }
-  async function globalFor(lead, fmt) {
-    const ck = lead + '|' + fmt, c = gstore.leads[ck];
-    if (c && Date.now() - c.t < G_TTL && c.t > EVSTART) return c.rows;
-    const base = `/gac/counters/${lead}/?sort=seen`;
-    let doc;
+  // one counters page, for the newest season of this format. null: not loaded
+  async function counterDoc(base, fmt) {
     if (seasonParam[fmt] == null) {
-      doc = await getDoc(base, true);
-      if (!doc || !doc.querySelector('main')) return [];
+      const doc = await getDoc(base, true);
+      if (!doc) return null;
       const sm = doc.querySelector('main').textContent.replace(/\s+/g, ' ').match(/Season:\s*\d+\s*-\s*(\dv\d)/);
       if (!sm || sm[1] === fmt) seasonParam[fmt] = '';
       else {
         const a = [...doc.querySelectorAll('a[href*="season_id="]')].find(x => new RegExp(`-\\s*${fmt}`).test(x.textContent));
         seasonParam[fmt] = a ? '&season_id=' + (a.getAttribute('href').match(/season_id=([^&]+)/) || [])[1] : '';
-        if (seasonParam[fmt]) doc = null;
       }
+      if (!seasonParam[fmt]) return doc;
     }
-    if (!doc) doc = await getDoc(base + seasonParam[fmt], true);
-    if (!doc) return [];
+    return getDoc(base + seasonParam[fmt], true);
+  }
+  async function counterRows(ck, base, fmt) {
+    const c = gstore.leads[ck];
+    if (c && Date.now() - c.t < G_TTL && c.t > EVSTART) return c.rows;
+    const doc = await counterDoc(base, fmt);
+    if (!doc) return null;
     const rows = parseCounterRows(doc);
-    if (!rows.length && !noResults(doc)) { fails.odd++; return rows; } // couldn't be read: say so, and don't keep it
+    if (!rows.length && !noResults(doc)) { fails.odd++; return null; } // couldn't be read: say so, and don't keep it
     gstore.leads[ck] = { t: Date.now(), rows };
     return rows;
+  }
+  const globalFor = async (lead, fmt) => (await counterRows(lead + '|' + fmt, `/gac/counters/${lead}/?sort=seen`, fmt)) || [];
+  // A counters page lists only its 50 most seen matchups, shared between every squad that leader has, so a less common
+  // squad can have one counter on it and dozens missing (GL Rey / Ben Solo / Rey, 3v3 season 85: 1 there, 35 on its own page).
+  // So their likely defences are also looked up as exact squads (3.22.0): teams ticked as seen in game first, then the most
+  // likely, at most EXACT_MAX pages a scout, kept as long as the other counters pages. Not needed when the leader's page
+  // isn't full, because then nothing was cut off, or when this squad is the only one on it.
+  const EXACT_MAX = 20, PAGE_FULL = 45;
+  const exactFor = (sq, fmt) => counterRows('sq|' + ldKey(sq) + '|' + fmt, `/gac/counters/${sq[0]}/?sort=seen&d_member=${sq.slice(1).join(',')}`, fmt);
+  function exactJobs() {
+    const ticked = seenSet(), on = d => ticked.has(d.lead);
+    return [...S.defs.filter(d => !d.ships && (on(d) || d.likely >= 0.1 || d.recent)), ...S.unseen]
+      .filter(d => d.squad.length === sqSize() && (!S.G[d.lead] || (S.G[d.lead].length >= PAGE_FULL && S.G[d.lead].some(r => ldKey(r[4]) !== ldKey(d.squad)))))
+      .sort((a, b) => on(b) - on(a) || (b.likely || 0) - (a.likely || 0)).slice(0, EXACT_MAX).map(d => d.squad);
   }
 
   // ---------- analysis ----------
@@ -1022,25 +1038,34 @@
     const hist = H[defLead] || {};
     const gRows = G[defLead] || [];
     const want = sqKey(defSquad);
-    const exact = gRows.filter(r => r[4][0] === defLead && sqKey(r[4]) === want);
+    // the exact squad's own page when it was read, else whatever of it is on the leader's page
+    const exact = ((S.GX && S.GX[ldKey(defSquad)]) || gRows).filter(r => r[4][0] === defLead && sqKey(r[4]) === want);
     const exN = exact.reduce((a, r) => a + r[0], 0);
     // GAC Insight (your league/division) and HotUtils counters are always for this exact defence squad
     const ins = S.INS && S.INS.ctr[ldKey(defSquad)];
     const insAll = ins ? Object.values(ins.b).flat() : [], insN = insAll.reduce((a, r) => a + r[0], 0);
     const src = insN >= 20 ? 'ins' : 'gg';
     const rows = src !== 'gg' ? insAll.map(r => [r[0], r[1], r[2], r[3], defSquad]) : defSquad.length > 1 && exN >= 20 ? exact : gRows.filter(r => r[4][0] === defLead);
-    const g = {};
-    rows.forEach(([n, w, avg, att]) => {
-      const o = (g[att[0]] = g[att[0]] || { n: 0, w: 0, ban: 0, banW: 0, squads: {}, rows: [] });
-      o.n += n; o.w += n * w;
-      if (avg) { o.ban += avg * n * w; o.banW += n * w; }
-      inc(o.squads, att.join(','), n);
-      o.rows.push([n, w, avg, sqKey(att)]);
-    });
+    const byLead = rs => {
+      const g = {};
+      rs.forEach(([n, w, avg, att]) => {
+        const o = (g[att[0]] = g[att[0]] || { n: 0, w: 0, ban: 0, banW: 0, squads: {}, rows: [] });
+        o.n += n; o.w += n * w;
+        if (avg) { o.ban += avg * n * w; o.banW += n * w; }
+        inc(o.squads, att.join(','), n);
+        o.rows.push([n, w, avg, sqKey(att)]);
+      });
+      return g;
+    };
+    const g = byLead(rows), fromGG = new Set();
+    // Insight covers your division only: a counter it has no battles for is taken from swgoh.gg's all-league page for this
+    // exact squad when that has 20+ battles, and labelled as swgoh.gg's
+    if (src === 'ins') Object.entries(byLead(exact)).forEach(([a, o]) => { if (!g[a] && o.n >= 20) { g[a] = o; fromGG.add(a); } });
     const agg = rs => ({ n: rs.reduce((x, r) => x + r[0], 0), w: rs.reduce((x, r) => x + r[0] * r[1], 0), ban: rs.reduce((x, r) => x + (r[2] ? r[2] * r[0] * r[1] : 0), 0), banW: rs.reduce((x, r) => x + (r[2] ? r[0] * r[1] : 0), 0) });
     const theirDc = S.oppDcDef && S.oppDcDef[defLead];
     const leads = new Set([...Object.keys(hist), ...Object.keys(g)]);
     const out = [...leads].map(a => {
+      const from = fromGG.has(a) ? 'gg' : src;
       const h = hist[a] || { n: 0, w: 0, myN: 0, myW: 0, squads: {}, ban: 0, banN: 0 };
       const gAll = g[a] || { n: 0, w: 0, ban: 0, banW: 0, squads: {}, rows: [] };
       const sq = {};
@@ -1052,10 +1077,10 @@
       const myLv = relLv(me.units, squad), theirLv = relLv(S.opp.units, defSquad);
       const sk = sqKey(squad);
       // your datacron for this squad (one not already on your defence)
-      const myDc = src === 'ins' && !missing.length ? bestDc(me.dcs, squad, S.myDcRes) : null;
+      const myDc = from === 'ins' && !missing.length ? bestDc(me.dcs, squad, S.myDcRes) : null;
       // swgoh.gg numbers for this exact attacking squad when it has 20+ battles, otherwise for every squad with this leader
       const rate = key => {
-        if (src !== 'ins') {
+        if (from !== 'ins') {
           const same = gAll.rows.filter(r => r[3] === sk), sameN = same.reduce((x, r) => x + r[0], 0);
           return sameN >= 20 ? { ...agg(same), gSquad: true, split: false } : { ...gAll, gSquad: false, split: false };
         }
@@ -1064,7 +1089,7 @@
         const byLead = insRowsFor(ins, key, r => r[3][0] === a);
         return { ...agg(byLead.rows), gSquad: false, split: byLead.split };
       };
-      const gg = rate(src === 'ins' ? bandKey(myDc ? myDc.band : 0) : null);
+      const gg = rate(from === 'ins' ? bandKey(myDc ? myDc.band : 0) : null);
       const estOf = x => {
         const k = x.n ? Math.min(x.n, 30) : 2, raw = x.n ? (x.w + 1) / (x.n + 2) : 0.5;
         const prior = x.n && !SHIP[a] ? calWin(raw, x.n, x.gSquad) : raw;
@@ -1084,11 +1109,11 @@
         lead: a, n: h.n, w: h.w, raw: h.n ? h.w / h.n : null, myN: h.myN, myW: h.myW, gN: gg.n, gRate, gSquad: gg.gSquad,
         squad, missing, own: !missing.length,
         ready: !missing.length && squad.every(u => { const x = me.units[u]; return x.ship ? x.stars >= 7 : x.relic != null && x.relic >= 5; }),
-        myLv, delta, est: estOf(gg), estNo: ggNo ? estOf(ggNo) : null, gNoN: ggNo && (src !== 'ins' || ggNo.split) ? ggNo.n : 0, gNoRate: ggNo && ggNo.n ? ggNo.w / ggNo.n : null,
-        myDc, myDc2, est2, n2: g2 && (src !== 'ins' || g2.split) ? g2.n : 0, rate2: g2 && g2.n ? g2.w / g2.n : null, theirDc, dcSplit: gg.split,
+        myLv, delta, est: estOf(gg), estNo: ggNo ? estOf(ggNo) : null, gNoN: ggNo && (from !== 'ins' || ggNo.split) ? ggNo.n : 0, gNoRate: ggNo && ggNo.n ? ggNo.w / ggNo.n : null,
+        myDc, myDc2, est2, n2: g2 && (from !== 'ins' || g2.split) ? g2.n : 0, rate2: g2 && g2.n ? g2.w / g2.n : null, theirDc, dcSplit: gg.split,
         conf: total >= 20 ? 'high' : total >= 6 ? 'med' : 'low', total,
         avgBan: h.banN ? h.ban / h.banN : gg.banW ? gg.ban / gg.banW : null,
-        exact: src !== 'gg' || rows === exact, src, scope: src === 'ins' ? ins.scope : null, dFilt: src === 'ins' ? ins.dBand : undefined,
+        exact: src !== 'gg' || rows === exact, src: from, scope: from === 'ins' ? ins.scope : null, dFilt: from === 'ins' ? ins.dBand : undefined,
       };
     });
     return out.sort((x, y) => y.est - x.est || y.total - x.total);
@@ -1643,6 +1668,11 @@
       // squads first found on the meta pages need their counters pages too
       const extra = [...new Set(defenceCandidates(S).slice(0, 24).map(c => c.lead))].filter(L => !(L in S.G));
       if (extra.length) { n = 0; const g2 = await pool(extra, 3, async L => { const r = await globalFor(L, oppHist.fmt); status(`Reading swgoh.gg counters for meta squads: ${++n}/${extra.length}…`); return r; }); extra.forEach((L, i) => (S.G[L] = g2[i] || [])); }
+      // their likely defences as exact squads: counters the leaders' pages cut off
+      S.GX = {};
+      const jobs = exactJobs(); n = 0;
+      const one = async sq => { const r = await exactFor(sq, oppHist.fmt); if (r) S.GX[ldKey(sq)] = r; status(`Reading swgoh.gg counters for their exact squads: ${++n}/${jobs.length}…`); };
+      if (jobs.length) { await one(jobs[0]); await pool(jobs.slice(1), 3, one); } // the first one finds the season
       gsave();
       analyse(S);
       S.INS = null; S.insNote = '';
@@ -1650,7 +1680,7 @@
       S.defCands = defenceCandidates(S);
       plan(S);
       try { resolveOutcomes(); logPredictions(); } catch (e) { console.warn('[GAC Scout+] track record', e); }
-      S.note = loadNote(); S.odd = fails.odd;
+      S.note = loadNote(); S.odd = fails.odd; S.unloaded = fails.n;
       status('');
       show('brief');
     } catch (e) {
@@ -2978,7 +3008,8 @@
     if (!S.HU) low.push('no HotUtils data');
     if (S.locked && S.locked.size && !defConfirmed()) low.push('your saved defence isn\'t ticked as matching the game this round');
     if (S.locked && !S.locked.size) low.push('no defence saved, so the attack plan may use teams you\'ve set');
-    if (S.note) low.push('some swgoh.gg pages didn\'t load');
+    if (S.unloaded) low.push('some swgoh.gg pages didn\'t load');
+    if (S.odd) low.push('some swgoh.gg pages couldn\'t be read');
     const by = l => l.sort((a, b) => b.w - a.w).slice(0, 3).map(x => `<li>${x.t}</li>`).join('');
     return `<h2>At a glance</h2><p><b>Top risks</b></p><ul>${by(risks) || '<li>None stood out.</li>'}</ul><p><b>Top opportunities</b></p><ul>${by(opps) || '<li>None stood out.</li>'}</ul>
       <p>Confidence: <b>${low.length >= 2 ? 'low' : low.length ? 'medium' : 'normal'}</b>${low.length ? ` (${low.join('; ')})` : ''}. No overall win chance is given: the data doesn't support one.</p>`;
@@ -3028,7 +3059,7 @@
       VERSION, store, gstore, SHIP, CAP, ALIGN, CATS, OMI, IMG,
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
-      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, get, globalFor, loadHistory, loadMetaSG, loadSets, fails, loadNote, setReqMs: x => (REQ_MS = x), defenceCandidates, untestedSquads, untestedHold, untestedH, spdDiff, signedAlly, inGuild, GUILDMSG, parseRound, relLv, relShift, relHold, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
+      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, get, globalFor, exactFor, exactJobs, counters, EXACT_MAX, loadHistory, loadMetaSG, loadSets, fails, loadNote, setReqMs: x => (REQ_MS = x), defenceCandidates, untestedSquads, untestedHold, untestedH, spdDiff, signedAlly, inGuild, GUILDMSG, parseRound, relLv, relShift, relHold, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
       speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, nextSeasonOf, loanFreed, myZones, gacCalendar, insightInit, insightSquad, insightJobs, readInsight, INS_CAP, insBandTxt, insOn, setInsOn: v => (store.insOn = v), bestDc, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, viewAtts, tabBar, swapLine, TABS, setExporting: x => (EXPORTING = x), dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;

@@ -1219,3 +1219,45 @@ test('a page that loads without its main part is reported, whichever page it is'
   const T = load({ fetch: okText, DOMParser: page('Datacrons') });
   await T.loadSets(); assert.strictEqual(T.fails.odd, 1, 'a datacron page with no sets on it');
 });
+test('a blank page is reported, not skipped silently (CodeRabbit, PR 90)', async () => {
+  const T = load({ fetch: async () => ({ ok: true, status: 200, text: async () => '' }), DOMParser: page('x') });
+  await T.parseRound({ h: '/r/' }, 'Opp'); assert.strictEqual(T.fails.odd, 1); assert.strictEqual(T.fails.n, 0);
+});
+
+// ---- exact-squad counters pages (3.22.0)
+const full = (L, n = 50) => Array.from({ length: n }, (_, i) => [100, 0.5, 50, ['A' + i, 'B', 'C'], [L, 'P', 'Q']]);
+test('exact squads to look up: only where the leader page is full, ticked teams first, then most likely, capped', () => {
+  const T = load(), S = mkS(T), d = (lead, o = {}) => ({ lead, squad: [lead, 'X', 'Y'], ships: false, likely: 0.5, ...o });
+  S.defs = [d('LOW', { likely: 0.2 }), d('HIGH', { likely: 0.9 }), d('SHORTPAGE', { likely: 0.95 }), d('SHIPS', { ships: true }), d('OLD', { likely: 0.01 }), d('TWO', { squad: ['TWO', 'X'] }), d('TICKED', { likely: 0.01 })];
+  S.defs.forEach(x => (S.G[x.lead] = full(x.lead, x.lead === 'SHORTPAGE' ? 12 : 50)));
+  S.defs.push(d('ALLSHOWN', { likely: 0.99 })); S.G.ALLSHOWN = full('ALLSHOWN').map(r => [r[0], r[1], r[2], r[3], ['ALLSHOWN', 'X', 'Y']]);
+  S.defs.push(d('MIXED', { likely: 0.3 })); S.G.MIXED = full('MIXED').map((r, i) => [r[0], r[1], r[2], r[3], i < 45 ? ['MIXED', 'X', 'Y'] : r[4]]);
+  T.setSeen(['TICKED']);
+  assert.deepStrictEqual(plain(T.exactJobs()).map(q => q[0]), ['TICKED', 'HIGH', 'MIXED', 'LOW']);
+  S.defs = Array.from({ length: 40 }, (_, i) => d('D' + i));
+  assert.strictEqual(T.exactJobs().length, T.EXACT_MAX); assert.strictEqual(T.EXACT_MAX, 20);
+});
+test('exact-squad page: asks for the other members, keeps the answer, and reads nothing twice', async () => {
+  const urls = [];
+  const T = load({ fetch: async u => { urls.push(u); return okText(); }, DOMParser: page('Season: 86 - 5v5 No results found.') }); mkS(T);
+  await T.exactFor(['L', 'A', 'B', 'C', 'D'], '5v5'); await T.exactFor(['L', 'D', 'C', 'B', 'A'], '5v5');
+  assert.deepStrictEqual(urls, ['/gac/counters/L/?sort=seen&d_member=A,B,C,D']);
+});
+test('a counter cut off the leader page is found on the exact squad page (GL Rey / Ben Solo / Rey, 3v3 season 85)', () => {
+  const T = load(), S = mkS(T, { mine: ['HERO', 'H2', 'H3'].map(x => unit(x)), theirs: ['REY', 'BEN', 'R2'].map(x => unit(x)) }), sq = ['REY', 'BEN', 'R2'];
+  S.G.REY = full('REY');
+  assert.ok(!T.counters(S, 'REY', sq).some(c => c.lead === 'HERO'));
+  S.GX = { [T.ldKey(sq)]: [[60, 0.9, 55, ['HERO', 'H2', 'H3'], sq], [500, 0.1, 55, ['OTHER', 'H2', 'H3'], ['REY', 'BEN', 'ELSE']]] };
+  const c = T.counters(S, 'REY', sq), hero = c.find(x => x.lead === 'HERO');
+  assert.strictEqual(hero.gN, 60); assert.strictEqual(hero.own, true); assert.strictEqual(hero.exact, true); assert.strictEqual(hero.src, 'gg');
+  assert.ok(!c.some(x => x.lead === 'OTHER'), 'rows for another squad are ignored');
+});
+test('with Insight: its figures stay, and only counters it has no battles for come from swgoh.gg, labelled as such, with 20+ battles', () => {
+  const T = load(), S = mkS(T, { mine: ['INS', 'GG', 'THIN', 'M1', 'M2'].map(x => unit(x)), theirs: ['D', 'E', 'F'].map(x => unit(x)) }), sq = ['D', 'E', 'F'], m = x => [x, 'M1', 'M2'];
+  S.INS = { league: 'KYBER', dn: 2, cand: {}, ctr: { [T.ldKey(sq)]: { scope: 'div', n: 100, h: 0.2, dBand: null, b: { any: [[100, 0.8, 50, m('INS')]] } } } };
+  S.GX = { [T.ldKey(sq)]: [[900, 0.1, 50, m('INS'), sq], [40, 0.95, 50, m('GG'), sq], [5, 1, 50, m('THIN'), sq]] };
+  const c = T.counters(S, 'D', sq), by = l => c.find(x => x.lead === l);
+  assert.strictEqual(by('INS').src, 'ins'); assert.strictEqual(by('INS').gN, 100);
+  assert.strictEqual(by('GG').src, 'gg'); assert.strictEqual(by('GG').gN, 40); assert.strictEqual(by('GG').gSquad, true);
+  assert.ok(!by('THIN'));
+});
