@@ -1,0 +1,42 @@
+# The map's team files and GAC Scout+'s published script are built from other files. This rebuilds them on every pull
+# request and fails if the committed copies differ (someone edited a source without building, or a built file by hand).
+name: Generated files match their sources
+on:
+  pull_request:
+    paths: ['js/**', 'gac-scout.html', 'tools/gac-scout/**', 'tools/guide/**', 'tools/rote/**', '.github/workflows/generated-files.yml']
+  push:
+    branches: [main]
+    paths: ['js/**', 'gac-scout.html', 'tools/gac-scout/**', 'tools/guide/**', 'tools/rote/**', '.github/workflows/generated-files.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Rebuild the ROTE team files
+        run: |
+          node tools/guide/dump_old.js > /dev/null
+          node tools/guide/build.js "Nov 2026"
+          node tools/rote/build_teams.js
+      - name: Install terser
+        timeout-minutes: 5
+        run: |
+          for i in 1 2 3; do
+            npm install --no-save --no-package-lock --fetch-retries=4 --fetch-timeout=60000 terser@5.51.4 && exit 0
+            echo "npm install failed (try $i), retrying"; sleep $((15 * i))
+          done
+          exit 1
+      - name: Rebuild GAC Scout+
+        timeout-minutes: 5
+        run: node tools/gac-scout/build.js
+      - name: Compare with the committed copies
+        run: |
+          if ! git diff --exit-code --stat -- js gac-scout.html; then
+            echo "::error::A built file doesn't match its source. Run the build commands in CLAUDE.md and commit the result."
+            exit 1
+          fi

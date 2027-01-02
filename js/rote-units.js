@@ -1,5 +1,5 @@
 // Unit list for the roster check: base_id|name|alignment (L/D/N)|category codes (one character each, see ROTE_CATS).
-// Ships: base_id|name|alignment|c for capital ships. Taken from swgoh.gg /api/characters/ and /api/ships/ (Nov 2026),
+// Ships: base_id|name|alignment|c for capital ships. Taken from swgoh.gg /api/characters/ and /api/ships/ (Nov 2026, Bib Fortuna Jan 2027),
 // because swgoh.gg doesn't let other sites read those lists directly. Add new units here when they come out.
 window.ROTE_CATS = ['501st','Bad Batch','Bounty Hunter','Clone Trooper','Constable','Droid','Empire','First Order','Galactic Legend','Galactic Republic','Geonosian','Gungan','Hutt Cartel','Imperial Remnant','Imperial Trooper','Inquisitorius','Jedi','Jedi Vanguard','Mandalorian','Mercenary','Nightsister','Old Republic','Phoenix','Pirate','Rebel','Rebel Fighter','Resistance','Scoundrel','Separatist','Sith','Sith Empire','Smuggler','Spectre','Unaligned Force User','Wookiee','Rogue One'];
 window.ROTE_UNITS = `#C
@@ -37,6 +37,7 @@ BAYLANSKOLL|Baylan Skoll|D|jx
 BAZEMALBUS|Baze Malbus|L|opz
 BB8|BB-8|L|5q
 BENSOLO|Ben Solo|L|x
+BIBFORTUNA|Bib Fortuna|D|c
 BIGGSDARKLIGHTER|Biggs Darklighter|L|op
 BISHOP|Colonel Ward|L|
 BISTAN|Bistan|L|opz
