@@ -1231,8 +1231,9 @@ test('exact squads to look up: only where the leader page is full, ticked teams 
   S.defs = [d('LOW', { likely: 0.2 }), d('HIGH', { likely: 0.9 }), d('SHORTPAGE', { likely: 0.95 }), d('SHIPS', { ships: true }), d('OLD', { likely: 0.01 }), d('TWO', { squad: ['TWO', 'X'] }), d('TICKED', { likely: 0.01 })];
   S.defs.forEach(x => (S.G[x.lead] = full(x.lead, x.lead === 'SHORTPAGE' ? 12 : 50)));
   S.defs.push(d('ALLSHOWN', { likely: 0.99 })); S.G.ALLSHOWN = full('ALLSHOWN').map(r => [r[0], r[1], r[2], r[3], ['ALLSHOWN', 'X', 'Y']]);
+  S.defs.push(d('MIXED', { likely: 0.3 })); S.G.MIXED = full('MIXED').map((r, i) => [r[0], r[1], r[2], r[3], i < 45 ? ['MIXED', 'X', 'Y'] : r[4]]);
   T.setSeen(['TICKED']);
-  assert.deepStrictEqual(plain(T.exactJobs()).map(q => q[0]), ['TICKED', 'HIGH', 'LOW']);
+  assert.deepStrictEqual(plain(T.exactJobs()).map(q => q[0]), ['TICKED', 'HIGH', 'MIXED', 'LOW']);
   S.defs = Array.from({ length: 40 }, (_, i) => d('D' + i));
   assert.strictEqual(T.exactJobs().length, T.EXACT_MAX); assert.strictEqual(T.EXACT_MAX, 20);
 });

@@ -781,13 +781,13 @@
   // squad can have one counter on it and dozens missing (GL Rey / Ben Solo / Rey, 3v3 season 85: 1 there, 35 on its own page).
   // So their likely defences are also looked up as exact squads (3.22.0): teams ticked as seen in game first, then the most
   // likely, at most EXACT_MAX pages a scout, kept as long as the other counters pages. Not needed when the leader's page
-  // isn't full, because then nothing was cut off, or when this squad already fills it.
+  // isn't full, because then nothing was cut off, or when this squad is the only one on it.
   const EXACT_MAX = 20, PAGE_FULL = 45;
   const exactFor = (sq, fmt) => counterRows('sq|' + ldKey(sq) + '|' + fmt, `/gac/counters/${sq[0]}/?sort=seen&d_member=${sq.slice(1).join(',')}`, fmt);
   function exactJobs() {
     const ticked = seenSet(), on = d => ticked.has(d.lead);
     return [...S.defs.filter(d => !d.ships && (on(d) || d.likely >= 0.1 || d.recent)), ...S.unseen]
-      .filter(d => d.squad.length === sqSize() && (!S.G[d.lead] || (S.G[d.lead].length >= PAGE_FULL && S.G[d.lead].filter(r => ldKey(r[4]) === ldKey(d.squad)).length < PAGE_FULL)))
+      .filter(d => d.squad.length === sqSize() && (!S.G[d.lead] || (S.G[d.lead].length >= PAGE_FULL && S.G[d.lead].some(r => ldKey(r[4]) !== ldKey(d.squad)))))
       .sort((a, b) => on(b) - on(a) || (b.likely || 0) - (a.likely || 0)).slice(0, EXACT_MAX).map(d => d.squad);
   }
 
