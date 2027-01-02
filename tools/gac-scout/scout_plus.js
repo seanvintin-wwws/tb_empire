@@ -12,7 +12,7 @@
    - Round by round report: result, score, first attack time and delay, their holds and their drops (export only since v3.7.2).
 */
 (async () => {
-  const VERSION = '3.21.0';
+  const VERSION = '3.21.1';
   // tests (tools/gac-scout/test) load this file in Node with globalThis.__gacScoutTest set: no overlay, internals exposed
   const TEST = typeof globalThis.__gacScoutTest === 'object' && globalThis.__gacScoutTest ? globalThis.__gacScoutTest : null;
   if (!/(^|\.)swgoh\.gg$/.test(location.hostname)) {
@@ -41,31 +41,52 @@
 
   // every page that fails to load is counted, so the report can say when it is working from partial data
   // Retries share a 45-second waiting budget per scout, so a blocked or overloaded swgoh.gg fails quickly instead of hanging.
-  const fails = { n: 0, codes: {}, waited: 0 };
-  const BUDGET = 45000;
-  async function get(url, type = 'text', tries = 4) {
-    let code = 'no connection';
+  // A request with no answer after 30 seconds is dropped and tried once more; after 6 of those in a row the rest of the scout
+  // stops asking (3.21.1). odd = pages that loaded but couldn't be read, which means swgoh.gg changed its layout.
+  const fails = { n: 0, codes: {}, waited: 0, slow: 0, odd: 0 };
+  const BUDGET = 45000, SLOW_MAX = 6;
+  let REQ_MS = 30000;
+  async function timed(fn) {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    let t;
+    try {
+      return await Promise.race([fn(ctl ? { signal: ctl.signal } : {}), new Promise((_, no) => {
+        t = setTimeout(() => { no(Object.assign(new Error('no answer'), { slow: true })); if (ctl) ctl.abort(); }, REQ_MS);
+      })]);
+    } finally { clearTimeout(t); }
+  }
+  // must: the page should exist, so "not found" counts as a page that didn't load
+  async function get(url, type = 'text', tries = 4, must = false) {
+    let code = 'no connection', slow = 0;
     for (let i = 0; i < tries; i++) {
       if (!alive()) return null; // a newer copy has taken over
       if (fails.waited >= BUDGET && i) break;
+      if (fails.slow >= SLOW_MAX) { code = 'no answer'; break; }
       let wait = 1200 * (i + 1);
       try {
-        const r = await fetch(url, { credentials: 'include' });
-        if (r.ok) return type === 'json' ? await r.json() : await r.text();
+        const { r, body } = await timed(async o => {
+          const r = await fetch(url, { credentials: 'include', ...o });
+          return { r, body: r.ok ? await (type === 'json' ? r.json() : r.text()) : null };
+        });
+        fails.slow = 0;
+        if (r.ok) return body;
         code = r.status;
-        if (r.status === 404) return null;
+        if (r.status === 404) { if (must) break; return null; }
         if (r.status === 403 && i) break; // blocked (usually swgoh.gg's bot check): one retry is enough
         if (r.status === 429 || r.status === 503) { // "slow down": wait as long as asked, up to 15 seconds
           const ra = parseFloat(r.headers.get('retry-after'));
           wait = Math.min(ra > 0 ? ra * 1000 : 3000 * (i + 1), 15000);
         }
-      } catch (e) { code = 'no connection'; }
+      } catch (e) {
+        code = e && e.slow ? 'no answer' : 'no connection';
+        if (e && e.slow) { fails.slow++; if (++slow > 1) break; }
+      }
       if (i < tries - 1 && fails.waited < BUDGET) { fails.waited += wait; await sleep(wait); }
     }
     fails.n++; inc(fails.codes, code);
     return null;
   }
-  const getDoc = async url => { const t = await get(url); return t ? new DOMParser().parseFromString(t, 'text/html') : null; };
+  const getDoc = async (url, must) => { const t = await get(url, 'text', 4, must); return t ? new DOMParser().parseFromString(t, 'text/html') : null; };
   async function pool(items, n, fn) {
     const out = new Array(items.length); let i = 0;
     await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
@@ -352,7 +373,7 @@
   const zoneName = (z, n) => (n === 4 && ZONES4[z]) || 'Zone ' + z;
 
   async function parseRound(r, owner) {
-    const doc = await getDoc(r.h);
+    const doc = await getDoc(r.h, true);
     if (!doc || !doc.querySelector('main')) return null;
     const txt = doc.querySelector('main').textContent.replace(/\s+/g, ' ');
     const m = txt.match(/Round \d Round \d Round \d (.+?) vs (.+?) ([\d,]+) - ([\d,]+)/) || txt.match(/Round \d Round \d Round \d (.+?) vs (.+?) \d/);
@@ -361,8 +382,11 @@
     // the page lists "<owner>'s attacks / ..." first, then ".../ <owner>'s defenses"; fall back to matching the name
     const heads = [...doc.querySelectorAll('main *')].filter(e => !e.children.length && /'s attacks \/ .*'s defenses/.test(e.textContent));
     const head = heads.length === 2 ? heads[1] : heads.find(e => defRe.test(e.textContent));
-    const b = [];
-    for (const card of doc.querySelectorAll('.gac-counters-battle-summary')) {
+    const b = [], cards = doc.querySelectorAll('.gac-counters-battle-summary');
+    // with no heading at all there's no telling attacks from defences, so the round is left out (one heading is fine: nobody
+    // attacked that defence)
+    if (cards.length && !heads.length) { fails.odd++; return null; }
+    for (const card of cards) {
       const st = {};
       card.querySelectorAll('.gac-counters-battle-summary__stat').forEach(s => {
         const l = s.querySelector('.gac-counters-battle-summary__stat-label'), v = s.querySelector('.gac-counters-battle-summary__stat-value');
@@ -398,6 +422,7 @@
       const isDef = !!head && !!(head.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING);
       b.push({ side: isDef ? 'DEF' : 'ATT', date: st.date || '', zone: st.zone, zn: st.zn, out: st.outcome || '', win: st.outcome === 'Win', banners: parseInt(st.banners) || null, att, def, adc, ddc, ar: rels('.gac-counters-battle-summary__side--attacker'), dr: rels('.gac-counters-battle-summary__side--defense') });
     }
+    if (cards.length && !b.length) { fails.odd++; return null; }
     return { m: meta, b };
   }
 
@@ -415,6 +440,9 @@
         if (lm && !links.find(x => x.h === h)) links.push({ h, season, fmt, epoch: +lm[1], rn: +lm[2] });
       }
     });
+    // rounds or seasons are on the page but couldn't be matched up: a changed page, not an empty history
+    const odd = links.length ? links.some(x => !x.fmt) : /Season \d+/.test((doc.querySelector('main') || {}).textContent || '') || !!doc.querySelector('a[href*="gac-history/O"]');
+    if (odd) fails.odd++;
     const useFmt = wantFmt || (links[0] && links[0].fmt) || '3v3';
     const same = links.filter(x => x.fmt === useFmt);
     const seasons = [...new Set(same.map(x => x.season))].slice(0, 8);
@@ -442,13 +470,13 @@
       r.result = r.my != null && r.them != null ? (r.my > r.them ? 'W' : 'L') : '';
       c.b.forEach(x => battles.push({ ...x, r: r.h, season: r.season, foe: c.m.foe }));
     });
-    return { name: owner, rounds, battles, fmt: useFmt, seasons: seasons.filter(s => rounds.some(r => r.season === s)), listed: links.length };
+    return { name: owner, rounds, battles, fmt: useFmt, seasons: seasons.filter(s => rounds.some(r => r.season === s)), listed: links.length, odd };
   }
 
   // ---------- swgoh.gg datacron catalogue (set id -> name, active, expiry) ----------
   async function loadSets() {
     if (gstore.sets && Date.now() - gstore.sets.t < DAY) return gstore.sets.map;
-    const doc = await getDoc('/datacrons/');
+    const doc = await getDoc('/datacrons/', true);
     if (!doc) return (gstore.sets && gstore.sets.map) || {};
     const map = {};
     doc.querySelectorAll('main a[href]').forEach(a => {
@@ -463,6 +491,8 @@
     return map;
   }
 
+  const noResults = doc => /No results found/i.test((doc.querySelector('main') || {}).textContent || ''); // swgoh.gg's own words for an empty list
+
   // ---------- swgoh.gg squad meta page (defence hold %, all leagues) ----------
   async function loadMetaSG(fmt) {
     const ck = 'meta2|' + fmt, c = gstore.leads[ck];
@@ -470,7 +500,7 @@
     const rows = [], seenKeys = new Set();
     let sp = seasonParam[fmt] || '';
     for (let page = 1; page <= 6; page++) {
-      const doc = await getDoc(`/gac/squads/?sort=percent&cutoff=0.1${sp}&page=${page}`);
+      const doc = await getDoc(`/gac/squads/?sort=percent&cutoff=0.1${sp}&page=${page}`, page === 1);
       if (!doc || !doc.querySelector('main')) break;
       if (page === 1) { const ss = doc.querySelector('main').textContent.replace(/\s+/g, ' ').match(/Season:\s*(\d+)\s*-\s*\dv\d/); SG.season = ss ? +ss[1] : null; }
       if (page === 1 && !sp) {
@@ -495,7 +525,7 @@
         seenKeys.add(key); added++;
         rows.push([Math.round(parseFloat(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1)), +m[3] / 100, +m[4], u]);
       });
-      if (!added) break;
+      if (!added) { if (page === 1 && !noResults(doc)) fails.odd++; break; }
     }
     if (rows.length) { gstore.leads[ck] = { t: Date.now(), rows, season: SG.season }; }
     return rows;
@@ -602,10 +632,13 @@
     if (save() === false) { I.off = true; return null; } // the count couldn't be kept, so don't ask at all
     let d = null;
     try {
-      const r = await fetch(`/api/v1/gac/battle/battles/?g=1&show_cleanups=false${I.old ? '&exclude_expired_datacrons=true' : ''}&squad_size=${I.sz}&season_id=${I.season}&league=${I.league}&division=${I.div}&d_lead=${squad[0]}&d_member=${squad.slice(1).join(',')}${DQ(dBand)}`, { credentials: 'include' });
+      const { r, j } = await timed(async o => {
+        const r = await fetch(`/api/v1/gac/battle/battles/?g=1&show_cleanups=false${I.old ? '&exclude_expired_datacrons=true' : ''}&squad_size=${I.sz}&season_id=${I.season}&league=${I.league}&division=${I.div}&d_lead=${squad[0]}&d_member=${squad.slice(1).join(',')}${DQ(dBand)}`, { credentials: 'include', ...o });
+        return { r, j: r.ok ? await r.json() : null };
+      });
       if (!r.ok) { I.off = true; I.code = r.status; if (r.status !== 401) store.insStop = Date.now() + INS_REST; save(); return null; } // 401: just not signed in
-      d = (await r.json()).data || {};
-    } catch (e) { I.off = true; return null; }
+      d = j.data || {};
+    } catch (e) { I.off = true; I.slow = !!(e && e.slow); return null; }
     const want = sqKey(squad);
     const rows = (Array.isArray(d.battles) ? d.battles : [])
       .filter(b => b && sqKey([b.defenseLeadId, ...(b.defenseMemberIds || [])]) === want && b.count > 0 && b.percentage !== null && +b.percentage >= 0 && +b.percentage <= 1)
@@ -670,7 +703,7 @@
       analyse(S);
     }
     if (I.code === 401) S.insNote = `GAC Insight needs you to be signed in to swgoh.gg with access to Insight, so ${any ? 'the reads stopped early and some division figures are missing' : 'this report has no division figures'}.`;
-    else if (I.off) S.insNote = `swgoh.gg refused a GAC Insight request${I.code ? ` (error ${I.code})` : ''}, so Scout+ stopped asking${I.code ? ' for a day' : ''}.`;
+    else if (I.off) S.insNote = I.slow ? "GAC Insight didn't answer, so some division figures may be missing." : `swgoh.gg refused a GAC Insight request${I.code ? ` (error ${I.code})` : ''}, so Scout+ stopped asking${I.code ? ' for a day' : ''}.`;
   }
   // rows for one attacker from a bucketed Insight result: the bucket you asked for if it has enough battles, else all buckets
   const insRowsFor = (v, k, test, min = 20) => {
@@ -719,7 +752,7 @@
     const base = `/gac/counters/${lead}/?sort=seen`;
     let doc;
     if (seasonParam[fmt] == null) {
-      doc = await getDoc(base);
+      doc = await getDoc(base, true);
       if (!doc || !doc.querySelector('main')) return [];
       const sm = doc.querySelector('main').textContent.replace(/\s+/g, ' ').match(/Season:\s*\d+\s*-\s*(\dv\d)/);
       if (!sm || sm[1] === fmt) seasonParam[fmt] = '';
@@ -729,9 +762,10 @@
         if (seasonParam[fmt]) doc = null;
       }
     }
-    if (!doc) doc = await getDoc(base + seasonParam[fmt]);
+    if (!doc) doc = await getDoc(base + seasonParam[fmt], true);
     if (!doc) return [];
     const rows = parseCounterRows(doc);
+    if (!rows.length && !noResults(doc)) { fails.odd++; return rows; } // couldn't be read: say so, and don't keep it
     gstore.leads[ck] = { t: Date.now(), rows };
     return rows;
   }
@@ -1535,6 +1569,10 @@
   };
 
   // ---------- run ----------
+  const loadNote = () => [
+    fails.n && `${fails.n} swgoh.gg page${fails.n === 1 ? '' : 's'} didn't load (error ${esc(Object.keys(fails.codes).join(', '))}), so this report is missing some battles. Press Scout again in a minute to fill the gaps.`,
+    fails.odd && `${fails.odd} swgoh.gg page${fails.odd === 1 ? '' : 's'} loaded but couldn't be read, so this report is incomplete. swgoh.gg may have changed its pages: tell FireFight.`,
+  ].filter(Boolean).join(' ');
   let S = null, S0_sets = {};
   async function run(oppAlly) {
     const myAlly = digits($('#me').value);
@@ -1543,7 +1581,7 @@
     if (oppAlly === myAlly) return status("That's your own ally code. Enter your opponent's.", true);
     MY = myAlly; store.myAlly = myAlly; store.lastOpp = oppAlly; save();
     $('#go').disabled = true; $('#out').innerHTML = ''; $('#tabs').innerHTML = '';
-    fails.n = 0; fails.codes = {}; fails.waited = 0;
+    fails.n = 0; fails.codes = {}; fails.waited = 0; fails.slow = 0; fails.odd = 0;
     const blockedMsg = what => {
       const codes = Object.keys(fails.codes).join(', ');
       return `swgoh.gg wouldn't give me ${what}${codes ? ` (error ${esc(codes)})` : ''}. Reload this swgoh.gg page, complete any "checking your browser" step, sign in to swgoh.gg if it asks you to, then click the bookmark again.`;
@@ -1607,7 +1645,7 @@
       S.defCands = defenceCandidates(S);
       plan(S);
       try { resolveOutcomes(); logPredictions(); } catch (e) { console.warn('[GAC Scout+] track record', e); }
-      S.note = fails.n ? `${fails.n} swgoh.gg page${fails.n === 1 ? '' : 's'} didn't load (error ${esc(Object.keys(fails.codes).join(', '))}), so this report is missing some battles. Press Scout again in a minute to fill the gaps.` : '';
+      S.note = loadNote(); S.odd = fails.odd;
       status('');
       show('brief');
     } catch (e) {
@@ -2617,7 +2655,8 @@
     const chip = (k, l) => `<button class="chip ${S.rank === k ? 'on' : ''}" data-rank="${k}">${l}</button>`;
     let h = viewMyDefence();
     if (!S.defs.length) {
-      const why = S.note ? `None of ${esc(S.opp.name)}'s rounds could be read, so there's nothing to plan from yet. Press Scout again in a minute.`
+      const why = S.odd && (S.oppHist.odd || S.oppHist.rounds.length) ? `${esc(S.opp.name)}'s rounds couldn't be read. swgoh.gg may have changed its pages: tell FireFight.`
+        : S.note ? `None of ${esc(S.opp.name)}'s rounds could be read, so there's nothing to plan from yet. Press Scout again in a minute.`
         : !S.oppHist.rounds.length ? `swgoh.gg has no ${S.oppHist.fmt} GAC rounds for ${esc(S.opp.name)}${S.oppHist.listed ? ` (it lists ${S.oppHist.listed} rounds in the other format: change Format at the top)` : ' (their GAC history is empty)'}.`
         : `swgoh.gg lists ${S.oppHist.rounds.length} rounds for ${esc(S.opp.name)} but no battles could be read from them. swgoh.gg may have changed its pages: tell FireFight.`;
       return h + `<p class="warn">${why} The Roster compare tab still works.</p>` + viewDefPlan();
@@ -2984,7 +3023,7 @@
       VERSION, store, gstore, SHIP, CAP, ALIGN, CATS, OMI, IMG,
       setS: x => (S = x), getS: () => S, setNames: x => (NAME = x), setSets: x => (S0_sets = x), setEvStart: x => (EVSTART = x),
       liveFormat, splitDefByFmt, myDefStore, huCopy, insMissingW, insMissList, setInsMiss: x => (S.insMiss = x),
-      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, defenceCandidates, untestedSquads, untestedHold, untestedH, spdDiff, signedAlly, inGuild, GUILDMSG, parseRound, relLv, relShift, relHold, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
+      ldKey, sqKey, metaMap, dcFit, bestDc, assignDcs, loadRoster, get, globalFor, loadHistory, loadMetaSG, fails, loadNote, setReqMs: x => (REQ_MS = x), defenceCandidates, untestedSquads, untestedHold, untestedH, spdDiff, signedAlly, inGuild, GUILDMSG, parseRound, relLv, relShift, relHold, REL, plan, searchPicks, defReview, packageSim, lastRoundDefence, staleDefence,
       speedH, seenSet, setSeen, historyCheck, histCheckLines, defConfirmed, setDefConfirmed, logPredictions, resolveOutcomes, trackRecord, novelty, noveltyLine, dcGain, dcElsewhere, insKey, nextSeasonOf, loanFreed, myZones, gacCalendar, insightInit, insightSquad, insightJobs, readInsight, INS_CAP, insBandTxt, insOn, setInsOn: v => (store.insOn = v), bestDc, takeImport, calWin, holdBack, modGap, setShip: id => (SHIP[id] = 1), save, setCfg: x => (CFG = x), applySwap, effS, insEff, viewBrief, viewRoster, viewAtts, tabBar, swapLine, TABS, setExporting: x => (EXPORTING = x), dcStats, uiSet, dcFitsTeam, reportData, backupFor, dcEdgeRows, expiredWarn, atGlance, viewDefPlan, viewPlan, likelyModel, setExporting: v => (EXPORTING = v),
     });
     return;
